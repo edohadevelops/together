@@ -2,6 +2,7 @@
 import SummerApp from "./SummerApp.jsx";
 import BulkTaskManager from "./BulkTaskManager.jsx";
 import BlueprintView from "./BlueprintView.jsx";
+import BecomingUsApp from "./BecomingUsApp.jsx";
 
 // ── Google Fonts ──────────────────────────────────────────────────────────────
 const fontLink = document.createElement("link");
@@ -7345,6 +7346,9 @@ export default function TogetherApp() {
   if (appMode === "summer") {
     return <SummerApp mode={mode} T={T} onBack={()=>switchApp("tasks")}/>;
   }
+  if (appMode === "us") {
+    return <BecomingUsApp names={names} mode={mode} T={T} activeUser={activeUser} onBack={()=>switchApp("tasks")}/>;
+  }
 
   // ── App home selector (shown once per session if not yet chosen after load) ─
   if (appMode === "home") {
@@ -8350,6 +8354,9 @@ export default function TogetherApp() {
                 <button onClick={()=>{setShowSett(false);switchApp("budget");}} style={{flex:1,padding:"10px",borderRadius:10,border:`1px solid ${appMode==="budget"?"#20B2AA":T.border}`,background:appMode==="budget"?"#20B2AA15":T.inputBg,color:appMode==="budget"?"#20B2AA":T.text,fontFamily:"'DM Sans',sans-serif",fontSize:13,cursor:"pointer",fontWeight:appMode==="budget"?700:400}}>💰 Budget</button>
                 <button onClick={()=>{setShowSett(false);switchApp("books");}} style={{flex:1,padding:"10px",borderRadius:10,border:`1px solid ${appMode==="books"?"#7B61FF":T.border}`,background:appMode==="books"?"#7B61FF15":T.inputBg,color:appMode==="books"?"#7B61FF":T.text,fontFamily:"'DM Sans',sans-serif",fontSize:13,cursor:"pointer",fontWeight:appMode==="books"?700:400}}>📚 Books</button>
                 <button onClick={()=>{setShowSett(false);switchApp("summer");}} style={{flex:1,padding:"10px",borderRadius:10,border:`1px solid ${appMode==="summer"?"#E8A838":T.border}`,background:appMode==="summer"?"#E8A83815":T.inputBg,color:appMode==="summer"?"#E8A838":T.text,fontFamily:"'DM Sans',sans-serif",fontSize:13,cursor:"pointer",fontWeight:appMode==="summer"?700:400}}>{"🌟 Life OS"}</button>
+              </div>
+              <div style={{display:"flex",gap:8,marginTop:8}}>
+                <button onClick={()=>{setShowSett(false);switchApp("us");}} style={{flex:1,padding:"10px",borderRadius:10,border:`1px solid ${appMode==="us"?"#E84E8A":T.border}`,background:appMode==="us"?"#E84E8A15":T.inputBg,color:appMode==="us"?"#E84E8A":T.text,fontFamily:"'DM Sans',sans-serif",fontSize:13,cursor:"pointer",fontWeight:appMode==="us"?700:400}}>{"💞 Becoming Us"}</button>
               </div>
               <div style={{display:"flex",gap:8,marginTop:8}}>
                 <button onClick={()=>{setShowSett(false);switchApp("tasks");setView("myapps");}} style={{flex:1,padding:"10px",borderRadius:10,border:"1px solid #20B2AA44",background:"#20B2AA10",color:"#20B2AA",fontFamily:"'DM Sans',sans-serif",fontSize:13,cursor:"pointer",fontWeight:600}}>📱 My Applications</button>
