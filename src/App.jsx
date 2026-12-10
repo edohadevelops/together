@@ -3,6 +3,7 @@ import SummerApp from "./SummerApp.jsx";
 import BulkTaskManager from "./BulkTaskManager.jsx";
 import BlueprintView from "./BlueprintView.jsx";
 import BecomingUsApp from "./BecomingUsApp.jsx";
+import { Sidebar, ToolsMenu, StatTile } from "./shell.jsx";
 
 // ── Google Fonts ──────────────────────────────────────────────────────────────
 const fontLink = document.createElement("link");
@@ -6262,7 +6263,8 @@ function TaskPill({ t, showSec=false, draggable=true, pill }) {
       onDragStart={draggable?e=>{e.stopPropagation();handleDragStart(e,t.id);}:undefined}
       onDragOver={draggable?e=>{e.stopPropagation();e.preventDefault();}:undefined}
       onDragEnd={draggable?e=>{e.stopPropagation();handleDragEnd();}:undefined}
-      style={{ background:isDaily?(mode==="dark"?"rgba(61,191,138,0.06)":"rgba(61,191,138,0.05)"):(mode==="dark"?"rgba(255,255,255,0.03)":"rgba(0,0,0,0.025)"), border:`1px solid ${isDaily?"#3DBF8A33":T.border}`, borderLeft:`3px solid ${t.done?T.textMuted:s.color}`, borderRadius:9, padding:"10px 12px", marginBottom:6, cursor:draggable?"grab":"default", opacity:t.done?0.55:1, userSelect:"none" }}
+      className="task-pill"
+      style={{ background:isDaily?(mode==="dark"?"rgba(61,191,138,0.08)":"rgba(61,191,138,0.06)"):(mode==="dark"?"rgba(255,255,255,0.045)":"#FFFFFF"), border:`1px solid ${isDaily?"#3DBF8A33":T.border}`, borderLeft:`3px solid ${t.done?T.textMuted:s.color}`, borderRadius:12, padding:"11px 13px", marginBottom:8, boxShadow:mode==="dark"?"none":"0 1px 2px rgba(0,0,0,.06)", cursor:draggable?"grab":"default", opacity:t.done?0.55:1, userSelect:"none" }}
     >
       <div style={{ display:"flex", alignItems:"flex-start", gap:9 }}>
         <div onClick={e=>{e.stopPropagation();toggleDone(t.id);}} style={{ width:18,height:18,borderRadius:5,flexShrink:0,marginTop:2,border:`2px solid ${t.done?s.color:T.border}`,background:t.done?s.color:"transparent",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",transition:"all 0.15s" }}>
@@ -6354,13 +6356,15 @@ function GridCard({ colId, label, emoji, color, colTasks, isDone=false, T, mode,
 
   return (
     <div
+      className="board-card"
       onDragOver={e=>handleDragOverCol(e, colId)}
       onDrop={e=>handleDropOnCol(e, colId)}
       style={{
-        background: mode==="dark"?"#13161E":"#E4E6ED",
-        border:`1px solid ${isBoardOver?color+"cc":isTaskOver?color+"99":"rgba(255,255,255,0.07)"}`,
-        borderRadius:14, display:"flex", flexDirection:"column",
-        boxShadow:isBoardOver?`0 0 0 3px ${color}66`:isTaskOver?`0 0 0 2px ${color}55`:"none",
+        background: T.surface,
+        border:`1px solid ${isBoardOver?color+"cc":isTaskOver?color+"99":T.border}`,
+        borderTop:`3px solid ${color}`,
+        borderRadius:16, display:"flex", flexDirection:"column",
+        boxShadow:isBoardOver?`0 0 0 3px ${color}66`:isTaskOver?`0 0 0 2px ${color}55`:T.cardShadow,
         transition:"border 0.1s,box-shadow 0.1s,transform 0.1s",
         transform: isBoardOver ? "scale(1.02)" : "scale(1)",
         overflow:"hidden", minHeight:180, position:"relative",
@@ -7403,8 +7407,18 @@ export default function TogetherApp() {
     );
   }
 
+  const toolItems=[
+    {icon:"⇪",label:"Import tasks",desc:"Paste or upload a list of tasks",color:"#3B9EDB",onClick:()=>setShowBulk(true)},
+    {icon:"🗂",label:"Find duplicates",desc:"Clean up repeated tasks",color:"#E8A838",onClick:()=>setShowDedup(true)},
+    {icon:"⚡",label:"Manage tasks in bulk",desc:"Edit, move or delete many at once",color:"#9B6EE8",onClick:()=>setShowBulkMgr(true)},
+    {icon:"📤",label:"Sync tasks",desc:"Export or import a sync command",color:"#3DBF8A",onClick:()=>{setShowTaskSync(true);setTaskSyncMode("export");setTaskSyncCmd("");setTaskSyncPrev(null);}},
+  ];
+  const viewTitle=(navViews.find(([v])=>v===view)||["",""])[1].replace(/^(\p{Extended_Pictographic}\uFE0F?|✓)\s*/u,"");
+
   return (
-    <div style={{ minHeight:"100vh",background:T.bg,color:T.text,fontFamily:"'DM Sans',sans-serif",transition:"background 0.2s,color 0.2s" }}>
+    <div className="app-root" style={{ minHeight:"100vh",background:T.bg,color:T.text,fontFamily:"'DM Sans',sans-serif",transition:"background 0.2s,color 0.2s" }}>
+      <Sidebar T={T} mode={mode} view={view} setView={setView} appMode={appMode} switchApp={switchApp} navViews={navViews} names={names} activeUser={activeUser} status={status} pulse={pulse}
+        onIdentity={()=>setShowIdentityPicker(true)} onSettings={()=>setShowSett(true)} onToggleMode={toggleMode}/>
       <style>{`
         @keyframes spin{to{transform:rotate(360deg)}}
         @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}}
@@ -7443,8 +7457,9 @@ export default function TogetherApp() {
       {/* ── TOP BAR ── */}
       <div style={{ display:"flex",alignItems:"center",justifyContent:"space-between",padding:"10px 14px",borderBottom:`1px solid ${T.border}`,position:"sticky",top:0,zIndex:20,background:T.topbar,backdropFilter:"blur(12px)",width:"100%" }}>
         <div style={{ display:"flex",alignItems:"center",gap:7,minWidth:0 }}>
-          <span style={{ fontFamily:"'DM Serif Display',serif",fontSize:19,color:T.accent,whiteSpace:"nowrap" }}>Together ♡</span>
-          <div style={{ width:6,height:6,borderRadius:"50%",background:status==="live"?(pulse?"#3DBF8A":"#2A6644"):status==="error"?"#E8704A":T.textMuted,transition:"background 0.4s",flexShrink:0 }} title={status}/>
+          <span className="topbar-brand" style={{ fontFamily:"'DM Serif Display',serif",fontSize:19,color:T.accent,whiteSpace:"nowrap" }}>Together ♡</span>
+          <h1 className="topbar-title" style={{ margin:0,fontFamily:"'DM Serif Display',serif",fontSize:22,fontWeight:400,color:T.text }}>{viewTitle}</h1>
+          <div className="topbar-brand" style={{ width:6,height:6,borderRadius:"50%",background:status==="live"?(pulse?"#3DBF8A":"#2A6644"):status==="error"?"#E8704A":T.textMuted,transition:"background 0.4s",flexShrink:0 }} title={status}/>
         </div>
         {/* Desktop actions — hidden on mobile */}
         <div className="topbar-desktop-actions">
@@ -7457,25 +7472,14 @@ export default function TogetherApp() {
             <span style={{ fontSize:12,fontWeight:600,color:T.text }}>{activeUser?names[activeUser]:"Choose"}</span>
             <span style={{ fontSize:10,color:T.textMuted }}>▾</span>
           </div>
-          <button onClick={toggleMode} style={{ width:32,height:32,borderRadius:8,border:`1px solid ${T.border}`,background:T.inputBg,cursor:"pointer",fontSize:15,display:"flex",alignItems:"center",justifyContent:"center",color:T.textSub,flexShrink:0 }}>
+          <button className="topbar-extra" onClick={toggleMode} style={{ width:32,height:32,borderRadius:8,border:`1px solid ${T.border}`,background:T.inputBg,cursor:"pointer",fontSize:15,display:"flex",alignItems:"center",justifyContent:"center",color:T.textSub,flexShrink:0 }}>
             {mode==="dark"?"☀":"☾"}
           </button>
-          <button onClick={()=>setShowSett(true)} style={{ width:32,height:32,borderRadius:8,border:`1px solid ${T.border}`,background:T.inputBg,cursor:"pointer",fontSize:14,display:"flex",alignItems:"center",justifyContent:"center",color:T.textSub,flexShrink:0 }}>⚙</button>
+          <button className="topbar-extra" onClick={()=>setShowSett(true)} style={{ width:32,height:32,borderRadius:8,border:`1px solid ${T.border}`,background:T.inputBg,cursor:"pointer",fontSize:14,display:"flex",alignItems:"center",justifyContent:"center",color:T.textSub,flexShrink:0 }}>⚙</button>
           <button onClick={()=>setShowAdd(true)} style={{ height:32,padding:"0 12px",borderRadius:8,border:"none",background:T.accent,cursor:"pointer",fontFamily:"'DM Sans',sans-serif",fontSize:13,fontWeight:700,color:T.accentFg,display:"flex",alignItems:"center",gap:4,flexShrink:0,whiteSpace:"nowrap" }}>
             + Task
           </button>
-          <button onClick={()=>setShowBulk(true)} style={{ height:32,padding:"0 12px",borderRadius:8,border:`1px solid ${T.border}`,background:T.inputBg,cursor:"pointer",fontFamily:"'DM Sans',sans-serif",fontSize:13,fontWeight:600,color:T.textSub,display:"flex",alignItems:"center",gap:4,flexShrink:0,whiteSpace:"nowrap" }} title="Bulk import tasks">
-            ⇪ Import
-          </button>
-          <button onClick={()=>setShowDedup(true)} style={{ height:32,padding:"0 12px",borderRadius:8,border:`1px solid ${T.border}`,background:T.inputBg,cursor:"pointer",fontFamily:"'DM Sans',sans-serif",fontSize:13,fontWeight:600,color:T.textSub,display:"flex",alignItems:"center",gap:4,flexShrink:0,whiteSpace:"nowrap" }} title="Remove duplicate tasks">
-            🗂 Dedup
-          </button>
-          <button onClick={()=>setShowBulkMgr(true)} style={{ height:32,padding:"0 12px",borderRadius:8,border:"1px solid #9B6EE844",background:"#9B6EE810",cursor:"pointer",fontFamily:"'DM Sans',sans-serif",fontSize:13,fontWeight:600,color:"#9B6EE8",display:"flex",alignItems:"center",gap:4,flexShrink:0,whiteSpace:"nowrap" }} title="Bulk delete or complete tasks">
-            ⚡ Manage
-          </button>
-          <button onClick={()=>{setShowTaskSync(true);setTaskSyncMode("export");setTaskSyncCmd("");setTaskSyncPrev(null);}} style={{ height:32,padding:"0 12px",borderRadius:8,border:"1px solid #3DBF8A44",background:"#3DBF8A10",cursor:"pointer",fontFamily:"'DM Sans',sans-serif",fontSize:13,fontWeight:600,color:"#3DBF8A",display:"flex",alignItems:"center",gap:4,flexShrink:0,whiteSpace:"nowrap" }} title="Export / import tasks via Claude">
-            📤 Sync
-          </button>
+          <ToolsMenu T={T} items={toolItems}/>
         </div>
 
         {/* Mobile menu button — shown only on mobile */}
@@ -7483,18 +7487,7 @@ export default function TogetherApp() {
           <button onClick={()=>setShowAdd(true)} style={{ height:32,padding:"0 12px",borderRadius:8,border:"none",background:T.accent,cursor:"pointer",fontFamily:"'DM Sans',sans-serif",fontSize:13,fontWeight:700,color:T.accentFg,display:"flex",alignItems:"center",gap:4,whiteSpace:"nowrap" }}>
             + Task
           </button>
-          <button onClick={()=>setShowBulk(true)} style={{ height:32,width:32,borderRadius:8,border:`1px solid ${T.border}`,background:T.inputBg,cursor:"pointer",fontSize:16,display:"flex",alignItems:"center",justifyContent:"center",color:T.textSub,flexShrink:0 }} title="Bulk import">
-            ⇪
-          </button>
-          <button onClick={()=>setShowDedup(true)} style={{ height:32,width:32,borderRadius:8,border:`1px solid ${T.border}`,background:T.inputBg,cursor:"pointer",fontSize:15,display:"flex",alignItems:"center",justifyContent:"center",color:T.textSub,flexShrink:0 }} title="Remove duplicates">
-            🗂
-          </button>
-          <button onClick={()=>setShowBulkMgr(true)} style={{ height:32,width:32,borderRadius:8,border:"1px solid #9B6EE844",background:"#9B6EE810",cursor:"pointer",fontSize:15,display:"flex",alignItems:"center",justifyContent:"center",color:"#9B6EE8",flexShrink:0 }} title="Bulk manage tasks">
-            ⚡
-          </button>
-          <button onClick={()=>{setShowTaskSync(true);setTaskSyncMode("export");setTaskSyncCmd("");setTaskSyncPrev(null);}} style={{ height:32,width:32,borderRadius:8,border:"1px solid #3DBF8A44",background:"#3DBF8A10",cursor:"pointer",fontSize:15,display:"flex",alignItems:"center",justifyContent:"center",color:"#3DBF8A",flexShrink:0 }} title="Sync tasks with Claude">
-            📤
-          </button>
+          <ToolsMenu T={T} items={toolItems} compact/>
           <button onClick={()=>setShowNav(true)} style={{ width:36,height:36,borderRadius:9,border:`1px solid ${T.border}`,background:T.inputBg,cursor:"pointer",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:4,flexShrink:0,padding:"9px 8px" }}>
             <span style={{ width:16,height:2,borderRadius:1,background:T.textSub,display:"block" }}/>
             <span style={{ width:16,height:2,borderRadius:1,background:T.textSub,display:"block" }}/>
@@ -7515,9 +7508,9 @@ export default function TogetherApp() {
 
       {/* ── GREETING BANNER (board view only) ── */}
       {view==="board"&&activeUser&&(
-        <div style={{ background:greeting.bg,padding:"18px 16px",borderBottom:`1px solid ${T.border}` }}>
-          <div style={{ fontFamily:"'DM Serif Display',serif",fontSize:22,color:greeting.accent }}>{greeting.text}</div>
-          <div style={{ fontSize:13,color:T.textSub,marginTop:3 }}>{greeting.sub}</div>
+        <div className="greeting-card" style={{ background:greeting.bg,padding:"20px 22px",border:`1px solid ${T.border}`,borderRadius:18 }}>
+          <div style={{ fontFamily:"'DM Serif Display',serif",fontSize:26,color:greeting.accent }}>{greeting.text}</div>
+          <div style={{ fontSize:14,color:T.textSub,marginTop:4 }}>{greeting.sub}</div>
         </div>
       )}
 
@@ -7527,11 +7520,8 @@ export default function TogetherApp() {
         {/* STATS */}
         {view==="board"&&(
           <div className="stats-row" style={{ margin:"16px 0" }}>
-            {[{label:"Open",value:activeTasks.length,color:"#E8A838"},{label:"Done %",value:`${compRate}%`,color:"#3DBF8A"},{label:"Streaks",value:myAllTasks.filter(t=>(t.type==="habit"||t.type==="daily")&&t.streak>0).reduce((a,t)=>a+t.streak,0),color:"#9B6EE8"},{label:"Urgent",value:urgentTasks.length,color:"#E84E8A"}].map(s=>(
-              <div key={s.label} style={cardBase({padding:"12px 14px",flex:"1 1 80px",borderLeft:`3px solid ${s.color}`})}>
-                <div style={{fontSize:22,fontWeight:700,color:T.text,lineHeight:1}}>{s.value}</div>
-                <div style={{fontSize:10,fontWeight:600,color:T.textSub,marginTop:3,textTransform:"uppercase",letterSpacing:"0.08em"}}>{s.label}</div>
-              </div>
+            {[{label:"Open",value:activeTasks.length,color:"#E8A838",icon:"◎",sub:"tasks to do"},{label:"Done",value:`${compRate}%`,color:"#3DBF8A",icon:"✓",sub:"completed"},{label:"Streaks",value:myAllTasks.filter(t=>(t.type==="habit"||t.type==="daily")&&t.streak>0).reduce((a,t)=>a+t.streak,0),color:"#9B6EE8",icon:"🔥",sub:"days in a row"},{label:"Urgent",value:urgentTasks.length,color:"#E84E8A",icon:"!",sub:"need attention"}].map(x=>(
+              <StatTile key={x.label} T={T} {...x}/>
             ))}
           </div>
         )}

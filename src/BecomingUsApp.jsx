@@ -575,8 +575,11 @@ export default function BecomingUsApp({ names, T, activeUser, onBack }) {
       <div style={{ display: "flex", alignItems: "center", gap: 10, maxWidth: 980, margin: "0 auto" }}>
         <button style={ui.btn(T.textSub, true)} onClick={onBack}>← Back</button>
         <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 22, color: T.accent }}>Becoming Us 💞</div></div>
-      <div style={{ display: "flex", gap: 6, overflowX: "auto", maxWidth: 980, margin: "8px auto 0", paddingBottom: 2 }}>
-        {TABS.map(([k, l]) => <button key={k} onClick={() => pick(k)} style={{ ...ui.btn(T.accent, tab !== k), whiteSpace: "nowrap", padding: "6px 12px" }}>{l}</button>)}</div></div>
+      <div className="us-tabs" style={{ display: "flex", gap: 6, overflowX: "auto", maxWidth: 980, margin: "8px auto 0", paddingBottom: 2 }}>
+        {TABS.map(([k, l]) => <button key={k} onClick={() => pick(k)} style={{ ...ui.btn(T.accent, tab !== k), whiteSpace: "nowrap", padding: "6px 12px" }}>{l}</button>)}</div>
+      <select className="us-tabs-select" value={tab} onChange={e => pick(e.target.value)} aria-label="Section"
+        style={{ ...ui.inp, display: "none", maxWidth: 980, margin: "8px auto 0", fontWeight: 600 }}>
+        {TABS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
     <div style={{ maxWidth: 980, margin: "0 auto", padding: "16px 14px 60px" }}>
       {tab === "week" && <WeekTab {...common} />}
       {tab === "goals" && <GoalsTab {...common} />}
