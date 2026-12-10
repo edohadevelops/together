@@ -4,6 +4,7 @@ import BulkTaskManager from "./BulkTaskManager.jsx";
 import BlueprintView from "./BlueprintView.jsx";
 import BecomingUsApp from "./BecomingUsApp.jsx";
 import { Sidebar, ToolsMenu, StatTile } from "./shell.jsx";
+import { enablePush, pushActive, pushTest } from "./push.js";
 
 // ── Google Fonts ──────────────────────────────────────────────────────────────
 const fontLink = document.createElement("link");
@@ -6659,6 +6660,7 @@ export default function TogetherApp() {
   function switchApp(mode) { setAppMode(mode); try { localStorage.setItem("together_appMode",mode); } catch {} }
   const [showTour,   setShowTour]   = useState(false);
   const [tourStep,   setTourStep]   = useState(0);
+  const [pushOn,     setPushOn]     = useState(() => { try { return localStorage.getItem("together_push_on")==="1"; } catch { return false; } });
   const [notifPerm,  setNotifPerm]  = useState(() => { try { return Notification?.permission||"default"; } catch { return "default"; } });
   const [showNav,    setShowNav]    = useState(false);
   const [toasts,     setToasts]     = useState([]);
@@ -6876,17 +6878,16 @@ export default function TogetherApp() {
   // ── Push Notifications ────────────────────────────────────────────────────
   async function requestNotifPermission() {
     try {
-      const p = await Notification.requestPermission();
+      const p = await enablePush(activeUser || "A", dbGet, dbSet);
+      if (p === "unsupported") { alert("Open Together from your Home Screen icon (iOS 16.4 or later) to enable notifications."); return; }
+      if (p === "error") { alert("Couldn't turn on notifications. Check your connection and try again."); return; }
       setNotifPerm(p);
-      if (p === "granted") {
-        new Notification("Together ♡", { body:"Notifications enabled! You'll get reminders for tasks due soon.", icon:"/favicon.ico" });
-        // Schedule check immediately
-        checkDueNotifications();
-      }
+      if (p === "granted") { setPushOn(true); pushTest(activeUser || "A", SUPABASE_KEY); }
     } catch(e) { console.warn("Notifications not supported",e); }
   }
 
   function checkDueNotifications() {
+    if (pushOn) return; // server push handles reminders; avoid duplicates
     if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
     const myUser = activeUser || "A";
     const myTasks = (tasksRef.current||[]).filter(t =>
@@ -6914,6 +6915,11 @@ export default function TogetherApp() {
       }
     });
   }
+
+  // Confirm this phone still has a live push subscription
+  useEffect(() => {
+    pushActive().then(ok => { setPushOn(ok); try { if (ok) localStorage.setItem("together_push_on","1"); else localStorage.removeItem("together_push_on"); } catch { /* ignore */ } });
+  }, []);
 
   // Run notification check once on load and every hour
   useEffect(() => {
@@ -8373,14 +8379,14 @@ export default function TogetherApp() {
             {/* Push Notifications */}
             <div style={{marginTop:16,paddingTop:16,borderTop:`1px solid ${T.border}`}}>
               <div style={{fontSize:12,fontWeight:600,color:T.textMuted,textTransform:"uppercase",letterSpacing:"0.1em",marginBottom:10}}>Push Notifications</div>
-              {notifPerm==="granted" ? (
+              {notifPerm==="granted" && pushOn ? (
                 <div style={{display:"flex",alignItems:"center",gap:10,padding:"11px 14px",borderRadius:10,background:"#3DBF8A12",border:"1px solid #3DBF8A44"}}>
                   <span style={{fontSize:18}}>🔔</span>
                   <div style={{flex:1}}>
                     <div style={{fontSize:13,fontWeight:600,color:"#3DBF8A"}}>Notifications enabled</div>
                     <div style={{fontSize:11,color:T.textSub,marginTop:1}}>You'll get alerts for tasks due today, tomorrow, and overdue</div>
                   </div>
-                  <button onClick={checkDueNotifications} style={{fontSize:11,padding:"4px 10px",borderRadius:7,border:"1px solid #3DBF8A44",background:"transparent",color:"#3DBF8A",cursor:"pointer",fontFamily:"'DM Sans',sans-serif",fontWeight:600}}>Test</button>
+                  <button onClick={()=>pushTest(activeUser||"A", SUPABASE_KEY)} style={{fontSize:11,padding:"4px 10px",borderRadius:7,border:"1px solid #3DBF8A44",background:"transparent",color:"#3DBF8A",cursor:"pointer",fontFamily:"'DM Sans',sans-serif",fontWeight:600}}>Test</button>
                 </div>
               ) : notifPerm==="denied" ? (
                 <div style={{padding:"11px 14px",borderRadius:10,background:T.inputBg,border:`1px solid ${T.border}`,fontSize:13,color:T.textSub}}>
