@@ -83,3 +83,13 @@ input:focus,textarea:focus,select:focus{outline:none!important;border-color:rgba
 
 /* Becoming Us: nine tabs become one dropdown on phones */
 @media(max-width:700px){.us-tabs{display:none!important;}.us-tabs-select{display:block!important;width:100%;}}
+
+/* Light mode refinements */
+.app-root[data-mode="light"]{background:#F5F4F0;}
+.app-root[data-mode="light"] .stat-tile>div:first-child{opacity:.5;}
+.app-root[data-mode="light"] .stat-tile:hover{box-shadow:0 12px 28px rgba(24,28,44,.12);}
+.app-root[data-mode="light"] .greeting-card{box-shadow:0 1px 2px rgba(24,28,44,.05);}
+.app-root[data-mode="light"] .app-sidebar{box-shadow:1px 0 0 rgba(24,28,44,.04);}
+.app-root[data-mode="light"] .menu-item:hover,.app-root[data-mode="light"] .side-item:hover{background:rgba(24,28,44,.055)!important;}
+.app-root[data-mode="light"] .task-pill:hover{box-shadow:0 6px 16px rgba(24,28,44,.12)!important;}
+.app-root[data-mode="light"] .board-card:hover{box-shadow:0 12px 30px rgba(24,28,44,.14)!important;}

@@ -102,10 +102,10 @@ function getGreeting(name) {
 }
 function getGreetingLight(name) {
   const h = new Date().getHours();
-  if (h >= 5  && h < 12) return { text: `Good morning, ${name} ☀️`,  sub: "Start your day with intention.",        bg: "linear-gradient(135deg,#fff8e6 0%,#fff3cc 100%)", accent: "#D4921E" };
-  if (h >= 12 && h < 17) return { text: `Good afternoon, ${name} 🌤️`, sub: "Keep the momentum going.",             bg: "linear-gradient(135deg,#e6fff8 0%,#ccfff0 100%)", accent: "#2A9D74" };
-  if (h >= 17 && h < 21) return { text: `Good evening, ${name} 🌇`,  sub: "Wind down and reflect on the day.",    bg: "linear-gradient(135deg,#fff3e6 0%,#ffe8cc 100%)", accent: "#C06020" };
-  return                         { text: `Good night, ${name} 🌙`,    sub: "Rest well. Tomorrow is a new day.",    bg: "linear-gradient(135deg,#eeeeff 0%,#e0e0ff 100%)", accent: "#6040C0" };
+  if (h >= 5  && h < 12) return { text: `Good morning, ${name} ☀️`,  sub: "Start your day with intention.",        bg: "linear-gradient(135deg,#FFF7E6 0%,#FCEBC9 100%)", accent: "#955700" };
+  if (h >= 12 && h < 17) return { text: `Good afternoon, ${name} 🌤️`, sub: "Keep the momentum going.",             bg: "linear-gradient(135deg,#EEF8F2 0%,#DCEFE4 100%)", accent: "#1C7554" };
+  if (h >= 17 && h < 21) return { text: `Good evening, ${name} 🌇`,  sub: "Wind down and reflect on the day.",    bg: "linear-gradient(135deg,#FFF1E5 0%,#FBDFC7 100%)", accent: "#9C4A10" };
+  return                         { text: `Good night, ${name} 🌙`,    sub: "Rest well. Tomorrow is a new day.",    bg: "linear-gradient(135deg,#F0EEFB 0%,#DFDBF5 100%)", accent: "#4A33A3" };
 }
 
 function genId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
@@ -123,11 +123,11 @@ const THEMES = {
     cardShadow:"0 2px 8px rgba(0,0,0,0.35)",
   },
   light: {
-    bg:"#EEF0F5", surface:"#FFFFFF", colBg:"#E4E6ED",
-    border:"rgba(0,0,0,0.08)", text:"#1A1D26", textSub:"#6B6E7A",
-    textMuted:"#B8BBC4", topbar:"rgba(238,240,245,0.96)",
-    inputBg:"rgba(0,0,0,0.04)", accent:"#D4921E", accentFg:"#FFFFFF",
-    cardShadow:"0 1px 4px rgba(0,0,0,0.09)",
+    bg:"#F5F4F0", surface:"#FFFFFF", colBg:"#ECEAE4",
+    border:"rgba(24,28,44,0.10)", text:"#1B1E27", textSub:"#595D6B",
+    textMuted:"#9296A3", topbar:"rgba(255,255,255,0.88)",
+    inputBg:"rgba(24,28,44,0.045)", accent:"#B06D06", accentFg:"#FFFFFF",
+    cardShadow:"0 1px 2px rgba(24,28,44,0.06), 0 6px 18px rgba(24,28,44,0.06)",
   },
 };
 
@@ -6264,7 +6264,7 @@ function TaskPill({ t, showSec=false, draggable=true, pill }) {
       onDragOver={draggable?e=>{e.stopPropagation();e.preventDefault();}:undefined}
       onDragEnd={draggable?e=>{e.stopPropagation();handleDragEnd();}:undefined}
       className="task-pill"
-      style={{ background:isDaily?(mode==="dark"?"rgba(61,191,138,0.08)":"rgba(61,191,138,0.06)"):(mode==="dark"?"rgba(255,255,255,0.045)":"#FFFFFF"), border:`1px solid ${isDaily?"#3DBF8A33":T.border}`, borderLeft:`3px solid ${t.done?T.textMuted:s.color}`, borderRadius:12, padding:"11px 13px", marginBottom:8, boxShadow:mode==="dark"?"none":"0 1px 2px rgba(0,0,0,.06)", cursor:draggable?"grab":"default", opacity:t.done?0.55:1, userSelect:"none" }}
+      style={{ background:isDaily?(mode==="dark"?"rgba(61,191,138,0.08)":"rgba(61,191,138,0.06)"):(mode==="dark"?"rgba(255,255,255,0.045)":"#FBFAF7"), border:`1px solid ${isDaily?"#3DBF8A33":T.border}`, borderLeft:`3px solid ${t.done?T.textMuted:s.color}`, borderRadius:12, padding:"11px 13px", marginBottom:8, boxShadow:mode==="dark"?"none":"0 1px 2px rgba(24,28,44,.05)", cursor:draggable?"grab":"default", opacity:t.done?0.55:1, userSelect:"none" }}
     >
       <div style={{ display:"flex", alignItems:"flex-start", gap:9 }}>
         <div onClick={e=>{e.stopPropagation();toggleDone(t.id);}} style={{ width:18,height:18,borderRadius:5,flexShrink:0,marginTop:2,border:`2px solid ${t.done?s.color:T.border}`,background:t.done?s.color:"transparent",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",transition:"all 0.15s" }}>
@@ -7416,7 +7416,7 @@ export default function TogetherApp() {
   const viewTitle=(navViews.find(([v])=>v===view)||["",""])[1].replace(/^(\p{Extended_Pictographic}\uFE0F?|✓)\s*/u,"");
 
   return (
-    <div className="app-root" style={{ minHeight:"100vh",background:T.bg,color:T.text,fontFamily:"'DM Sans',sans-serif",transition:"background 0.2s,color 0.2s" }}>
+    <div className="app-root" data-mode={mode} style={{ minHeight:"100vh",background:T.bg,color:T.text,fontFamily:"'DM Sans',sans-serif",transition:"background 0.2s,color 0.2s" }}>
       <Sidebar T={T} mode={mode} view={view} setView={setView} appMode={appMode} switchApp={switchApp} navViews={navViews} names={names} activeUser={activeUser} status={status} pulse={pulse}
         onIdentity={()=>setShowIdentityPicker(true)} onSettings={()=>setShowSett(true)} onToggleMode={toggleMode}/>
       <style>{`
