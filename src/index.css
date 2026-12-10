@@ -8,3 +8,46 @@ img,video,iframe{max-width:100%;}
 ::-webkit-scrollbar{width:4px;height:4px}
 ::-webkit-scrollbar-track{background:transparent}
 ::-webkit-scrollbar-thumb{border-radius:2px}
+
+/* ═══ UI polish layer ═══════════════════════════════════════════════════════
+   Global, additive styling that makes every screen feel smoother. It only adds
+   motion, focus states, touch behavior and nicer scrolling. It changes no layout. */
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;text-rendering:optimizeLegibility;}
+::selection{background:rgba(232,168,56,.35);}
+a,button,select,summary,[role=button]{touch-action:manipulation;}
+
+/* Smooth, consistent interaction feedback on every button */
+button{transition:transform .12s ease,filter .16s ease,background-color .16s ease,border-color .16s ease,color .16s ease,opacity .16s ease,box-shadow .16s ease;}
+button:hover:not(:disabled){filter:brightness(1.1);}
+button:disabled{opacity:.5;cursor:not-allowed;}
+
+/* Keyboard focus was invisible (many controls set outline:none). Make it clear. */
+:focus-visible{outline:2px solid #E8A838!important;outline-offset:2px;border-radius:8px;}
+input:focus,textarea:focus,select:focus{outline:none!important;border-color:rgba(232,168,56,.7)!important;box-shadow:0 0 0 3px rgba(232,168,56,.22)!important;transition:box-shadow .16s ease,border-color .16s ease;}
+
+/* Soft entrance for pages and pop-ups (opacity only, so nothing shifts or breaks fixed layers) */
+@keyframes together-fade{from{opacity:0}to{opacity:1}}
+.page-content{animation:together-fade .22s ease-out;}
+[style*="position: fixed"][style*="inset: 0"]{animation:together-fade .16s ease-out;}
+
+/* Prettier scrollbars: thin, rounded, only prominent on hover */
+*{scrollbar-width:thin;scrollbar-color:rgba(128,132,150,.35) transparent;}
+::-webkit-scrollbar-thumb{background:rgba(128,132,150,.35);}
+::-webkit-scrollbar-thumb:hover{background:rgba(128,132,150,.6);}
+
+/* Scrollable tab strips: fade the cut-off edge so people can see there is more */
+.desktop-nav,.pill-scroll,.ba-nav,.genre-scroll{scroll-snap-type:x proximity;}
+.desktop-nav[data-fade-r="true"],.pill-scroll[data-fade-r="true"],.ba-nav[data-fade-r="true"]{
+  -webkit-mask-image:linear-gradient(to right,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 44px),transparent);}
+.desktop-nav[data-fade-l="true"],.pill-scroll[data-fade-l="true"],.ba-nav[data-fade-l="true"]{
+  -webkit-mask-image:linear-gradient(to left,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 44px),transparent);}
+.desktop-nav[data-fade-l="true"][data-fade-r="true"],.pill-scroll[data-fade-l="true"][data-fade-r="true"],.ba-nav[data-fade-l="true"][data-fade-r="true"]{
+  -webkit-mask-image:linear-gradient(to right,transparent,#000 44px,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(to right,transparent,#000 44px,#000 calc(100% - 44px),transparent);}
+.desktop-nav>*,.pill-scroll>*,.ba-nav>*{scroll-snap-align:center;}
+
+/* Phones: iOS zooms the page when a field's text is under 16px. Stop that. */
+@media(max-width:768px){input,select,textarea{font-size:16px!important;}}
+
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important;}
+}
