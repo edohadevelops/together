@@ -98,6 +98,60 @@ function Banner({ state, T }) {
     {state === "offline" ? "Can't reach the database. Saving is paused so nothing gets overwritten. Check your connection and reopen this tab." : "Loading…"}</div>;
 }
 
+
+// ── Week views (event-based ones tick blocks directly) ──────────────────────
+const W_START = 6, W_END = 24;
+function laneify(evs) {
+  const sorted = evs.map((e, idx) => ({ ...e, idx })).sort((a, b) => tmh(a.s) - tmh(b.s));
+  let cluster = [], cEnd = -1, ends = [];
+  const close = () => { const n = Math.max(1, ends.length); cluster.forEach(e => { e.lanes = n; }); };
+  sorted.forEach(e => {
+    if (tmh(e.s) >= cEnd - 1e-6) { close(); cluster = []; ends = []; }
+    let i = ends.findIndex(x => x <= tmh(e.s) + 1e-6); if (i < 0) i = ends.length;
+    ends[i] = tmh(e.e); e.lane = i; cluster.push(e); cEnd = Math.max(cEnd, tmh(e.e));
+  });
+  close();
+  return sorted;
+}
+const hourLabel = h => { const H = h % 12 || 12; return H + (h >= 12 && h < 24 ? " PM" : " AM"); };
+function EventBlock({ e, d, done, tick, style }) {
+  const k = `e:${d.key}:${e.idx}`, on = !!done[k];
+  return <button onClick={() => tick(k)} title={`${e.t} ${e.s} to ${e.e}`}
+    style={{ position: "absolute", overflow: "hidden", textAlign: "left", cursor: "pointer", border: "2px solid rgba(0,0,0,.25)", borderRadius: 8, padding: "3px 5px", color: "#fff", fontSize: 11, lineHeight: 1.2, fontFamily: "'DM Sans',sans-serif", background: CATEGORIES[e.c].color, opacity: on ? 0.45 : 1, ...style }}>
+    <b style={{ textDecoration: on ? "line-through" : "none" }}>{on ? "✓ " : ""}{e.t}</b><div style={{ opacity: .85, fontSize: 10 }}>{e.s}–{e.e}</div></button>;
+}
+function HorizontalView({ T, done, tick }) {
+  const HW = 64, ROWH = 84, w = (W_END - W_START) * HW;
+  const hours = Array.from({ length: W_END - W_START }, (_, i) => W_START + i);
+  return <div style={{ overflowX: "auto", background: T.surface, border: `1px solid ${T.border}`, borderRadius: 16, marginBottom: 14 }}>
+    <div style={{ minWidth: "max-content" }}>
+      <div style={{ display: "flex", borderBottom: `1px solid ${T.border}` }}>
+        <div style={{ flex: "0 0 74px" }} />
+        {hours.map(h => <div key={h} style={{ flex: `0 0 ${HW}px`, fontSize: 10, color: T.textSub, padding: "6px 0 6px 3px", borderLeft: `1px solid ${T.border}` }}>{hourLabel(h)}</div>)}
+      </div>
+      {DAYS.map(d => <div key={d.key} style={{ display: "flex", borderBottom: `1px solid ${T.border}` }}>
+        <div style={{ flex: "0 0 74px", padding: 8, position: "sticky", left: 0, background: T.surface, zIndex: 2, borderRight: `1px solid ${T.border}` }}>
+          <div style={{ color: T.text, fontWeight: 700, fontSize: 13 }}>{d.name} {d.date.replace("Dec ", "")}</div><div style={{ fontSize: 10, color: T.textSub }}>{d.theme}</div></div>
+        <div style={{ position: "relative", height: ROWH, width: w, flex: "0 0 auto", backgroundImage: `linear-gradient(to right, ${T.border} 1px, transparent 1px)`, backgroundSize: `${HW}px 100%` }}>
+          {laneify(d.events).map(e => <EventBlock key={e.idx} e={e} d={d} done={done} tick={tick}
+            style={{ left: (tmh(e.s) - W_START) * HW, width: Math.max(22, (tmh(e.e) - tmh(e.s)) * HW), top: (e.lane * ROWH) / e.lanes, height: ROWH / e.lanes }} />)}
+        </div></div>)}
+    </div></div>;
+}
+function CalendarView({ T, done, tick }) {
+  const CP = 56, CH = (W_END - W_START) * CP;
+  return <div style={{ overflowX: "auto", background: T.surface, border: `1px solid ${T.border}`, borderRadius: 16, marginBottom: 14 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "48px repeat(7, minmax(120px, 1fr))", minWidth: 900 }}>
+      <div />
+      {DAYS.map(d => <div key={d.key} style={{ padding: 8, borderLeft: `1px solid ${T.border}`, borderBottom: `1px solid ${T.border}` }}><div style={{ color: T.text, fontWeight: 700, fontSize: 13 }}>{d.name} {d.date.replace("Dec ", "")}</div><div style={{ fontSize: 10, color: T.textSub }}>{d.theme}</div></div>)}
+      <div style={{ position: "relative", height: CH }}>{Array.from({ length: W_END - W_START }, (_, i) => <div key={i} style={{ position: "absolute", top: i * CP, right: 4, fontSize: 10, color: T.textSub, transform: "translateY(-50%)" }}>{i ? hourLabel(W_START + i) : ""}</div>)}</div>
+      {DAYS.map(d => <div key={d.key} style={{ position: "relative", height: CH, borderLeft: `1px solid ${T.border}`, backgroundImage: `linear-gradient(to bottom, ${T.border} 1px, transparent 1px)`, backgroundSize: `100% ${CP}px` }}>
+        {laneify(d.events).map(e => <EventBlock key={e.idx} e={e} d={d} done={done} tick={tick}
+          style={{ top: (tmh(e.s) - W_START) * CP, height: Math.max(18, (tmh(e.e) - tmh(e.s)) * CP), left: `${(e.lane * 100) / e.lanes}%`, width: `${100 / e.lanes}%` }} />)}
+      </div>)}
+    </div></div>;
+}
+
 // ── WEEK ────────────────────────────────────────────────────────────────────
 function WeekTab({ T, ui }) {
   const [done, setDone, st] = useKV("us_week_done", {});
@@ -105,6 +159,8 @@ function WeekTab({ T, ui }) {
   const todayStr = today();
   const startIdx = DAYS.findIndex(d => `2026-12-${d.date.replace("Dec ", "").padStart(2, "0")}` === todayStr);
   const [di, setDi] = useState(startIdx >= 0 ? startIdx : 0);
+  const [wview, setWview] = useState(() => { try { return localStorage.getItem("together_us_weekview") || "table"; } catch { return "table"; } });
+  const pickView = v => { setWview(v); try { localStorage.setItem("together_us_weekview", v); } catch { /* storage unavailable */ } };
   const day = DAYS[di];
   const listRef = useRef(null);
   const tick = k => setDone(d => ({ ...d, [k]: !d[k] }));
@@ -116,11 +172,20 @@ function WeekTab({ T, ui }) {
     <Banner state={st === "ready" && st2 === "ready" ? "ready" : (st === "offline" || st2 === "offline" ? "offline" : "loading")} T={T} />
     <div style={ui.card}>
       <div style={ui.h}>Becoming You Week · Dec 14 to 20</div>
-      <div style={ui.sub}>Tap a block in the table to open that day, then check off each step. Prayer every morning, planning Mon to Thu, deliveries 5 to 10, bed by 11.</div>
+      <div style={ui.sub}>In the table, tap a block to open that day. In the timetable and calendar, tap a block to check it off. Prayer every morning, planning Mon to Thu, deliveries 5 to 10, bed by 11.</div>
       <div style={{ margin: "12px 0 4px", fontSize: 12, color: T.textSub }}>Whole week: {doneBlocks} of {totalBlocks} steps done</div>
       <Bar pct={(doneBlocks / totalBlocks) * 100} T={T} />
+      <label style={ui.lbl}>How do you want to see the week?</label>
+      <select style={ui.inp} value={wview} onChange={e => pickView(e.target.value)} aria-label="Week view">
+        <option value="table">Table: big color blocks (at a glance)</option>
+        <option value="horizontal">Horizontal timetable: days as rows, time across</option>
+        <option value="calendar">Calendar: days as columns, time down</option>
+        <option value="day">Day checklist only</option>
+      </select>
     </div>
-    <div style={{ ...ui.card, overflowX: "auto", padding: 10 }}>
+    {wview === "horizontal" && <HorizontalView T={T} done={done} tick={tick} />}
+    {wview === "calendar" && <CalendarView T={T} done={done} tick={tick} />}
+    {wview === "table" && <div style={{ ...ui.card, overflowX: "auto", padding: 10 }}>
       <table style={{ borderCollapse: "separate", borderSpacing: 5, minWidth: 900, width: "100%", tableLayout: "fixed" }}>
         <thead><tr><th style={{ width: 54 }} />{TABLE_COLS.map((c, i) => <th key={i} style={{ color: T.textSub, fontSize: 12, padding: 4 }}>{c}</th>)}</tr></thead>
         <tbody>{TABLE.map(r => <tr key={r.day}>
@@ -132,7 +197,7 @@ function WeekTab({ T, ui }) {
             {c.s && <div style={{ fontSize: 10, opacity: 0.9, marginTop: 2 }}>{c.s}</div>}</td>)}
         </tr>)}</tbody>
       </table>
-    </div>
+    </div>}
     <div style={ui.card} ref={listRef}>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
         {DAYS.map((d, i) => <button key={d.key} onClick={() => setDi(i)} style={{ ...ui.btn(T.accent, i !== di), padding: "6px 12px" }}>{d.name} {d.date.replace("Dec ", "")}</button>)}
