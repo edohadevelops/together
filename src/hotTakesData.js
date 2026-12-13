@@ -1,19 +1,20 @@
 // ── Hot Takes Night: questions and scoring ────────────────────────────────────
-// Each pair is one hot take asked twice: once about a man, once about a woman.
-// Round 1 asks one version of every pair; Round 2 asks the mirror version,
-// in a different order. Logic = giving the same answer both times.
+// Each pair is one principle asked twice: once aimed at men, once at women,
+// each time in the form that really applies to that gender (his finances,
+// her housework, and so on). Round 1 asks one version of every pair; Round 2
+// asks the twin, in a different order. Logic = the same answer both times.
 // A "double standard" = answering the two versions differently.
 
 export const PAIRS = [
   { id: "headofhome", topic: "Who heads the home",
     a: { text: "A wife earns more than her husband, makes the better decisions and provides for the family. Should she be the head of the home?", yesFavors: "W" },
     b: { text: "A husband earns more than his wife, makes the better decisions and provides for the family. Should he be the head of the home?", yesFavors: "M" } },
-  { id: "bodycount", topic: "Body count",
+  { id: "bodycount", topic: "Body count vs bank account",
     a: { text: "Is it fair for a man to reject a woman just because of her body count?", yesFavors: "M" },
-    b: { text: "Is it fair for a woman to reject a man just because of his body count?", yesFavors: "W" } },
-  { id: "broke", topic: "Building with a broke partner",
+    b: { text: "Is it fair for a woman to reject a man just because he’s broke?", yesFavors: "W" } },
+  { id: "broke", topic: "Investing with no guarantee",
     a: { text: "Should a woman agree to build with a broke man, with no guarantee he’ll stay loyal once he makes it?", yesFavors: "M" },
-    b: { text: "Should a man agree to build with a broke woman, with no guarantee she’ll stay loyal once she makes it?", yesFavors: "W" } },
+    b: { text: "Should a man sponsor his girlfriend’s education or japa, with no guarantee she’ll stay loyal once she makes it?", yesFavors: "W" } },
   { id: "cheat", topic: "Forgiving a cheater",
     a: { text: "A husband cheated once, but he is otherwise a great father and provider. Should his wife forgive him and stay?", yesFavors: "M" },
     b: { text: "A wife cheated once, but she is otherwise a great mother and provider. Should her husband forgive her and stay?", yesFavors: "W" } },
@@ -23,24 +24,24 @@ export const PAIRS = [
   { id: "phone", topic: "Checking their phone",
     a: { text: "Should a husband have the right to go through his wife’s phone whenever he wants?", yesFavors: "M" },
     b: { text: "Should a wife have the right to go through her husband’s phone whenever she wants?", yesFavors: "W" } },
-  { id: "upkeep", topic: "Paying for upkeep",
+  { id: "upkeep", topic: "Upkeep vs wife duties",
     a: { text: "Should a boyfriend pay for his girlfriend’s hair, nails and upkeep before marriage?", yesFavors: "W" },
-    b: { text: "Should a girlfriend pay for her boyfriend’s haircuts, clothes and upkeep before marriage?", yesFavors: "M" } },
-  { id: "jobless", topic: "Three years jobless",
-    a: { text: "A husband has been unemployed for three years and his wife now pays for everything. Is she justified in leaving him?", yesFavors: "W" },
-    b: { text: "A wife has been unemployed for three years and her husband now pays for everything. Is he justified in leaving her?", yesFavors: "M" } },
-  { id: "career", topic: "Giving up a career",
+    b: { text: "Should a girlfriend cook, clean and do her boyfriend’s laundry before marriage?", yesFavors: "M" } },
+  { id: "jobless", topic: "Stopped doing their part",
+    a: { text: "A husband has refused to look for work for three years and his wife now pays for everything. Is she justified in leaving him?", yesFavors: "W" },
+    b: { text: "A wife has refused to cook, clean or care for the home for three years and her husband now does everything. Is he justified in leaving her?", yesFavors: "M" } },
+  { id: "career", topic: "Sacrificing a career",
     a: { text: "Should a wife give up her career to raise the children?", yesFavors: "M" },
-    b: { text: "Should a husband give up his career to raise the children?", yesFavors: "W" } },
+    b: { text: "Should a husband turn down a big promotion in another city so his wife can keep her career?", yesFavors: "W" } },
   { id: "stepchild", topic: "A child from before",
     a: { text: "Should a man be expected to accept and raise his partner’s child from a previous relationship?", yesFavors: "W" },
     b: { text: "Should a woman be expected to accept and raise her partner’s child from a previous relationship?", yesFavors: "M" } },
   { id: "tenyears", topic: "The ten-year partner",
     a: { text: "A woman supported her broke boyfriend for ten years. Now he is rich and wants to marry someone else. Does he owe her marriage?", yesFavors: "W" },
     b: { text: "A man supported his broke girlfriend for ten years. Now she is rich and wants to marry someone else. Does she owe him marriage?", yesFavors: "M" } },
-  { id: "crying", topic: "Crying in front of your partner",
+  { id: "crying", topic: "Not fitting the script",
     a: { text: "Is a man less attractive if he cries in front of his partner?", yesFavors: "W" },
-    b: { text: "Is a woman less attractive if she cries in front of her partner?", yesFavors: "M" } },
+    b: { text: "Is a woman less attractive if she’s loud, outspoken and always argues back?", yesFavors: "M" } },
 ];
 
 // Which version goes in Round 1 (mixed so Round 1 is about men and women equally).

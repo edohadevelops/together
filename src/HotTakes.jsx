@@ -258,7 +258,7 @@ function HostSlide({ slide, code, joinUrl, data, results, quizTime }) {
       const show = ["headofhome", "crying"].map(id => PAIRS.find(p => p.id === id));
       return (<div>
         <p style={eyebrow()}>The twist</p>
-        <h2 style={{ ...h2(), marginBottom: "2vh" }}>Every take was asked twice, with the genders swapped</h2>
+        <h2 style={{ ...h2(), marginBottom: "2vh" }}>Every take had a twin aimed at the other gender</h2>
         <div style={{ display: "flex", flexDirection: "column", gap: "1.5vh" }}>
           {show.map(p => (
             <div key={p.id} style={{ display: "flex", gap: "2vw", flexWrap: "wrap" }}>
@@ -269,7 +269,7 @@ function HostSlide({ slide, code, joinUrl, data, results, quizTime }) {
                 </div>))}
             </div>))}
         </div>
-        <p style={{ ...lead(C.light), marginTop: "3vh" }}><b>Logic</b> = same answer whoever it’s about. <b style={{ color: C.hotText }}>Emotion</b> = changing it when it helps your side. {DOUBLE_STANDARD_THRESHOLD}+ double standards out of {N} = emotion won.</p>
+        <p style={{ ...lead(C.light), marginTop: "3vh" }}><b>Logic</b> = holding both genders to the same standard. <b style={{ color: C.hotText }}>Emotion</b> = changing it when it helps your side. {DOUBLE_STANDARD_THRESHOLD}+ double standards out of {N} = emotion won.</p>
       </div>);
     }
     case "results": {
