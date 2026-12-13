@@ -255,7 +255,7 @@ function HostSlide({ slide, code, joinUrl, data, results, quizTime }) {
       </div>);
     }
     case "reveal": {
-      const show = ["rent", "cheat"].map(id => PAIRS.find(p => p.id === id));
+      const show = ["headofhome", "crying"].map(id => PAIRS.find(p => p.id === id));
       return (<div>
         <p style={eyebrow()}>The twist</p>
         <h2 style={{ ...h2(), marginBottom: "2vh" }}>Every take was asked twice, with the genders swapped</h2>
