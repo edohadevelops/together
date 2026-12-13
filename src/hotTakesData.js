@@ -11,42 +11,24 @@ export const PAIRS = [
   { id: "cook", topic: "Cooking after work",
     a: { text: "A husband and wife both work full-time and get home at the same time. Should the wife be the one expected to cook?", yesFavors: "M" },
     b: { text: "A husband and wife both work full-time and get home at the same time. Should the husband be the one expected to cook?", yesFavors: "W" } },
-  { id: "cantcook", topic: "Can’t cook",
-    a: { text: "A woman cannot cook at all. Is she unprepared for marriage?", yesFavors: "M" },
-    b: { text: "A man cannot cook at all. Is he unprepared for marriage?", yesFavors: "W" } },
   { id: "finalsay", topic: "Pays the bills, gets the final say",
     a: { text: "A husband pays 100% of the household bills. Should he get the final say on big decisions?", yesFavors: "M" },
     b: { text: "A wife pays 100% of the household bills. Should she get the final say on big decisions?", yesFavors: "W" } },
   { id: "allowance", topic: "Monthly allowance",
     a: { text: "Should a boyfriend give his girlfriend a monthly allowance before marriage?", yesFavors: "W" },
     b: { text: "Should a girlfriend give her boyfriend a monthly allowance before marriage?", yesFavors: "M" } },
-  { id: "blacktax", topic: "Black tax for the in-laws",
-    a: { text: "Should a wife be expected to send money to her husband’s extended family?", yesFavors: "M" },
-    b: { text: "Should a husband be expected to send money to his wife’s extended family?", yesFavors: "W" } },
-  { id: "relatives", topic: "Relatives moving in",
-    a: { text: "Should a husband need his wife’s permission before inviting his relatives to stay in their house?", yesFavors: "W" },
-    b: { text: "Should a wife need her husband’s permission before inviting her relatives to stay in their house?", yesFavors: "M" } },
   { id: "cheat", topic: "Forgiving a cheater",
     a: { text: "A husband cheated once, but he is otherwise a great father and provider. Should his wife forgive him and stay?", yesFavors: "M" },
     b: { text: "A wife cheated once, but she is otherwise a great mother and provider. Should her husband forgive her and stay?", yesFavors: "W" } },
-  { id: "past", topic: "Past partners, virgin spouse",
-    a: { text: "A man has had several past sexual partners but insists his wife must be a virgin. Is that fair?", yesFavors: "M" },
-    b: { text: "A woman has had several past sexual partners but insists her husband must be a virgin. Is that fair?", yesFavors: "W" } },
   { id: "japa", topic: "The Japa sacrifice",
     a: { text: "A husband spent his life savings relocating his wife to the UK. Two years later she is independent and wants a divorce because she has been unhappy for years. Should she stay because of what he sacrificed?", yesFavors: "M" },
     b: { text: "A wife spent her life savings relocating her husband to the UK. Two years later he is independent and wants a divorce because he has been unhappy for years. Should he stay because of what she sacrificed?", yesFavors: "W" } },
-  { id: "tenyears", topic: "The ten-year partner",
-    a: { text: "A woman supported her broke boyfriend for ten years. Now he is rich and wants to marry someone else. Does he owe her marriage?", yesFavors: "W" },
-    b: { text: "A man supported his broke girlfriend for ten years. Now she is rich and wants to marry someone else. Does she owe him marriage?", yesFavors: "M" } },
-  { id: "sponsored", topic: "The sponsored degree",
-    a: { text: "A husband paid for his wife’s degree and supported her for seven years. Now she earns five times what he earns and wants to split every bill 50/50. Is that fair?", yesFavors: "W" },
-    b: { text: "A wife paid for her husband’s degree and supported him for seven years. Now he earns five times what she earns and wants to split every bill 50/50. Is that fair?", yesFavors: "M" } },
 ];
 
 // Which version goes in Round 1 (mixed so Round 1 is about men and women equally).
-const R1_VERSION = ["a", "a", "a", "b", "a", "a", "a", "b", "b", "b", "a", "a"];
+const R1_VERSION = ["a", "a", "b", "a", "b", "a"];
 // Round 2 order, so a mirror never comes straight after its original.
-const R2_ORDER = [7, 3, 11, 0, 9, 5, 1, 10, 4, 8, 2, 6];
+const R2_ORDER = [4, 2, 5, 0, 3, 1];
 
 export const ROUND1 = PAIRS.map((p, i) => ({ qid: `${p.id}_${R1_VERSION[i]}`, pair: p.id, v: R1_VERSION[i], text: p[R1_VERSION[i]].text }));
 export const ROUND2 = R2_ORDER.map(i => {
@@ -54,7 +36,7 @@ export const ROUND2 = R2_ORDER.map(i => {
   return { qid: `${p.id}_${v}`, pair: p.id, v, text: p[v].text };
 });
 
-export const DOUBLE_STANDARD_THRESHOLD = 3; // 3+ double standards out of 12 = "chose emotion over logic"
+export const DOUBLE_STANDARD_THRESHOLD = 2; // 2+ double standards out of 6 = "chose emotion over logic"
 export const TIE_MARGIN = 0.5;              // averages closer than this = tie
 
 const round1 = x => Math.round(x * 10) / 10;
@@ -74,7 +56,7 @@ export function scorePerson(r) {
     }
   }
   const ownSide = r.gender === "M" ? favM : r.gender === "W" ? favW : 0;
-  // Scale to "out of 12" so people who missed a question are judged fairly.
+  // Scale to "out of 6" so people who missed a question are judged fairly.
   const scaled = complete ? (flips / complete) * PAIRS.length : 0;
   return { complete, flips, scaled, favM, favW, ownSide, flipped };
 }
