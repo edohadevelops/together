@@ -56,20 +56,21 @@ const newCode = () => Array.from({ length: 4 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ"
 const genderWord = g => (g === "M" ? "men" : "women");
 
 // ── Slides ────────────────────────────────────────────────────────────────────
-const Q_SECONDS = 15;        // time per hot take
+const Q_SECONDS = 30;        // most time anyone gets on one hot take
 const TALK_LIMIT_MIN = 7;    // your slot
+const QUESTIONS = [...ROUND1, ...ROUND2];
 const SLIDES = [
   { type: "join" },
   { type: "take" },
-  { type: "profile" },
-  ...[...ROUND1, ...ROUND2].map((q, i) => ({ type: "q", q, num: i + 1 })),
+  { type: "quiz" },
   { type: "reveal" },
   { type: "results" },
   { type: "breakdown" },
   { type: "close" },
 ];
+const QUIZ_IDX = SLIDES.findIndex(s => s.type === "quiz");
 const FIRST_RESULT = SLIDES.findIndex(s => s.type === "reveal");
-const TOTAL_Q = ROUND1.length + ROUND2.length;
+const TOTAL_Q = QUESTIONS.length;
 
 // ── Entry ─────────────────────────────────────────────────────────────────────
 export default function HotTakes() {
@@ -91,9 +92,8 @@ function Host() {
   const [responses, setResponses] = useState([]);
   const [simulated, setSimulated] = useState(null);
   const [showControls, setShowControls] = useState(true);
-  const [auto, setAuto] = useState(true);
   const [now, setNow] = useState(() => Date.now());
-  const [qStart, setQStart] = useState(() => Date.now());
+  const [quizStart, setQuizStart] = useState(null);
   const [startedAt, setStartedAt] = useState(null);
 
   useEffect(() => {
@@ -106,21 +106,14 @@ function Host() {
   const go = useCallback(i => {
     const n = Math.max(0, Math.min(SLIDES.length - 1, i));
     setIdx(n);
-    setQStart(Date.now());
+    if (n === QUIZ_IDX) setQuizStart(q => q || Date.now());
     if (n > 0) setStartedAt(s => s || Date.now());
     if (code) put(`ht_${code}_state`, { i: n, t: Date.now() });
   }, [code]);
 
-  // 15-second clock on each hot take, with optional auto-advance
-  const live = useRef({});
-  useEffect(() => { live.current = { idx, qStart, auto, go }; });
+  // Clock for the talk and the quiz
   useEffect(() => {
-    const t = setInterval(() => {
-      const n = Date.now();
-      setNow(n);
-      const L = live.current;
-      if (L.auto && SLIDES[L.idx]?.type === "q" && n - L.qStart >= Q_SECONDS * 1000) L.go(L.idx + 1);
-    }, 250);
+    const t = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(t);
   }, []);
 
@@ -148,30 +141,30 @@ function Host() {
   const data = simulated || responses;
   const results = useMemo(() => computeResults(data), [data]);
   const slide = SLIDES[idx];
-  const remaining = Math.max(0, Math.ceil(Q_SECONDS - (now - qStart) / 1000));
+  const mmss = sec => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+  const quizTime = quizStart ? mmss(Math.floor((now - quizStart) / 1000)) : "0:00";
   const elapsed = startedAt ? Math.floor((now - startedAt) / 1000) : 0;
-  const clock = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}`;
+  const clock = mmss(elapsed);
   const joinUrl = `${window.location.origin}${window.location.pathname}?ht=play&s=${code}`;
 
   const startNew = () => {
     if (!window.confirm("Start a brand new event? The current code and answers will no longer show here.")) return;
     const c = newCode();
     localStorage.setItem("ht_host_code", c);
-    setCode(c); setIdx(0); setResponses([]); setSimulated(null); setStartedAt(null);
+    setCode(c); setIdx(0); setResponses([]); setSimulated(null); setStartedAt(null); setQuizStart(null);
   };
 
   return (
     <div style={{ minHeight: "100vh", background: slide.type === "take" ? C.hot : C.dark, color: C.soft, fontFamily: BODY, display: "flex", flexDirection: "column" }}>
       {simulated && <div style={{ background: C.blue, color: C.dark, textAlign: "center", padding: "6px", fontWeight: 600 }}>SIMULATED ROOM: 30 fake people. Turn off before the real event.</div>}
       <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", padding: "5vh 7vw" }}>
-        <HostSlide slide={slide} code={code} joinUrl={joinUrl} data={data} results={results} remaining={remaining} auto={auto} />
+        <HostSlide slide={slide} code={code} joinUrl={joinUrl} data={data} results={results} quizTime={quizTime} />
       </div>
       {showControls && (
         <div style={{ display: "flex", gap: 10, alignItems: "center", padding: "10px 16px", background: "#120E18", fontSize: 14, flexWrap: "wrap" }}>
           <button style={btn()} onClick={() => go(idx - 1)}>← Back</button>
           <button style={btn(true)} onClick={() => go(idx + 1)}>Next →</button>
           <span style={{ color: C.muted }}>Slide {idx + 1} / {SLIDES.length} · Code <b style={{ color: C.light }}>{code}</b> · {responses.length} joined · <b style={{ color: elapsed > TALK_LIMIT_MIN * 60 ? C.hot : C.light }}>⏱ {clock} / {TALK_LIMIT_MIN}:00</b></span>
-          <button style={btn(auto)} onClick={() => setAuto(a => !a)}>Auto-advance {auto ? "on" : "off"}</button>
           <span style={{ flex: 1 }} />
           <button style={btn()} onClick={() => go(FIRST_RESULT)}>Jump to results</button>
           <button style={btn()} onClick={() => setSimulated(s => (s ? null : simulateRoom()))}>{simulated ? "Stop simulation" : "Simulate 30 people"}</button>
@@ -195,8 +188,7 @@ const lead = (color = C.soft) => ({ fontSize: "clamp(18px,2.2vw,44px)", lineHeig
 const card = { background: C.card, borderRadius: 20, padding: "3vh 2vw", flex: 1 };
 const big = (color = C.hotText) => ({ fontFamily: HEAD, fontSize: "clamp(36px,5vw,110px)", lineHeight: 1, fontWeight: 700, color, margin: "0 0 1vh" });
 
-function HostSlide({ slide, code, joinUrl, data, results, remaining, auto }) {
-  const answered = slide.type === "q" ? data.filter(r => r.answers?.[slide.q.qid]).length : 0;
+function HostSlide({ slide, code, joinUrl, data, results, quizTime }) {
   const N = PAIRS.length;
   switch (slide.type) {
     case "join":
@@ -218,25 +210,50 @@ function HostSlide({ slide, code, joinUrl, data, results, remaining, auto }) {
       return (<div>
         <p style={eyebrow(C.dark)}>Tonight’s hot take</p>
         <h2 style={{ ...h2(C.dark), fontSize: "clamp(34px,5.5vw,110px)" }}>“Women act on emotion more than men do.”</h2>
-        <p style={{ ...lead(C.dark), maxWidth: "72vw" }}>{N * 2} hot takes. {Q_SECONDS} seconds each. Yes or no on your phone. It’s anonymous, so say what you really believe. Somewhere in your answers is the truth.</p>
+        <p style={{ ...lead(C.dark), maxWidth: "72vw" }}>{N * 2} hot takes on your phone. Yes or no, up to {Q_SECONDS} seconds each. It’s anonymous, so say what you really believe. Somewhere in your answers is the truth.</p>
       </div>);
-    case "profile":
+    case "quiz": {
+      const people = data.filter(r => r.gender);
+      const done = r => QUESTIONS.filter(q => r.answers?.[q.qid]).length;
+      const finished = people.filter(r => done(r) === TOTAL_Q).length;
+      const answersIn = people.reduce((t, r) => t + done(r), 0);
+      const row = (g, color) => {
+        const xs = people.filter(r => r.gender === g);
+        const pct = xs.length ? Math.round(100 * xs.reduce((t, r) => t + done(r), 0) / (xs.length * TOTAL_Q)) : 0;
+        return (<div style={{ marginBottom: "2.5vh" }}>
+          <p style={{ ...lead(C.light), fontSize: "clamp(16px,1.8vw,34px)", marginBottom: "1vh" }}>{genderWord(g) === "men" ? "Men" : "Women"} · {xs.length} playing · {pct}% through</p>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+            {xs.map((r, i) => (<div key={i} style={{ width: "clamp(26px,3vw,56px)", height: "clamp(26px,3vw,56px)", borderRadius: 8, background: C.card, overflow: "hidden", display: "flex", alignItems: "flex-end" }}>
+              <div style={{ width: "100%", height: `${100 * done(r) / TOTAL_Q}%`, background: color, transition: "height 0.4s" }} />
+            </div>))}
+          </div>
+        </div>);
+      };
+      let hot = null;
+      for (const q of ROUND1) {
+        const y = results.yesRate[q.qid];
+        const n = people.filter(r => r.answers?.[q.qid] === "yes" || r.answers?.[q.qid] === "no").length;
+        if (y == null || n < 3) continue;
+        if (!hot || Math.abs(y - 50) < Math.abs(hot.y - 50)) hot = { q, y };
+      }
       return (<div>
-        <p style={eyebrow()}>On your phone now</p>
-        <h2 style={h2()}>Two quick taps</h2>
-        <p style={lead()}>1. Are you a man or a woman?</p>
-        <p style={lead()}>2. Who will act more on emotion tonight?</p>
-        <p style={{ ...lead(C.light), marginTop: "4vh" }}>{data.filter(r => r.gender && r.prediction).length} of {data.length} ready</p>
-      </div>);
-    case "q":
-      return (<div>
-        <div style={{ display: "flex", alignItems: "center", gap: "2vw", marginBottom: "2vh" }}>
-          <p style={{ ...eyebrow(), margin: 0 }}>Hot take {slide.num} of {N * 2}</p>
-          <span style={{ fontFamily: HEAD, fontSize: "clamp(22px,2.4vw,48px)", color: remaining <= 5 ? C.hot : C.muted }}>{remaining}s{auto ? "" : " (paused)"}</span>
+        <div style={{ display: "flex", alignItems: "baseline", gap: "2vw", flexWrap: "wrap" }}>
+          <p style={{ ...eyebrow(), margin: 0 }}>Answer on your phone · up to {Q_SECONDS}s per take</p>
+          <span style={{ fontFamily: HEAD, color: C.muted, fontSize: "clamp(18px,2vw,40px)" }}>⏱ {quizTime}</span>
         </div>
-        <p style={{ fontFamily: HEAD, fontWeight: 600, fontSize: slide.q.text.length > 160 ? "clamp(24px,3.2vw,64px)" : "clamp(28px,4vw,80px)", lineHeight: 1.15, color: C.light, margin: 0, maxWidth: "82vw" }}>{slide.q.text}</p>
-        <p style={{ ...lead(C.muted), marginTop: "5vh" }}><span style={{ fontFamily: HEAD, color: C.hotText, fontSize: "1.4em" }}>{answered} / {data.length}</span> answered</p>
+        <h2 style={{ ...h2(), margin: "1vh 0 3vh" }}>{finished === people.length && people.length > 0 ? "Everyone’s done!" : `${finished} of ${people.length} finished`} <span style={{ color: C.hotText }}>· {answersIn} answers in</span></h2>
+        {row("M", C.blue)}
+        {row("W", C.hot)}
+        {hot && (<div style={{ ...card, marginTop: "1vh" }}>
+          <p style={{ ...eyebrow(C.muted), marginBottom: "1vh" }}>Most divided take so far</p>
+          <p style={{ ...lead(C.light), fontSize: "clamp(16px,1.8vw,34px)" }}>{hot.q.text}</p>
+          <div style={{ display: "flex", height: "clamp(22px,2.4vw,44px)", borderRadius: 10, overflow: "hidden", marginTop: "1.5vh", fontWeight: 700, fontSize: "clamp(13px,1.3vw,24px)" }}>
+            <div style={{ width: `${hot.y}%`, background: C.hot, color: C.dark, display: "flex", alignItems: "center", paddingLeft: 10, whiteSpace: "nowrap" }}>{hot.y >= 12 ? `${hot.y}% yes` : ""}</div>
+            <div style={{ flex: 1, background: "#3A2F48", color: C.light, display: "flex", alignItems: "center", justifyContent: "flex-end", paddingRight: 10, whiteSpace: "nowrap" }}>{hot.y <= 88 ? `${100 - hot.y}% no` : ""}</div>
+          </div>
+        </div>)}
       </div>);
+    }
     case "reveal": {
       const show = ["rent", "cheat"].map(id => PAIRS.find(p => p.id === id));
       return (<div>
@@ -354,38 +371,65 @@ function Player({ initialCode }) {
 
   const slide = SLIDES[idx] || SLIDES[0];
   const profileDone = me.gender && me.prediction;
-  const profileOpen = idx >= SLIDES.findIndex(s => s.type === "profile");
 
-  if (profileOpen && !profileDone && idx < FIRST_RESULT) {
+  if (idx >= FIRST_RESULT) return wrap(<>
+    <h2 style={{ ...h2(), fontSize: 36 }}>You’re done!</h2>
+    <p style={{ fontSize: 20, lineHeight: 1.4 }}>Eyes on the screen for the verdict.</p>
+  </>);
+
+  if (!profileDone) {
     return wrap(<>
-      <h2 style={{ ...h2(), fontSize: 30 }}>About you</h2>
+      <h2 style={{ ...h2(), fontSize: 30 }}>You’re in! Two quick taps</h2>
       <Choice label="I am a" value={me.gender} options={[["M", "Man"], ["W", "Woman"]]} onPick={v => save({ ...me, gender: v })} />
       <Choice label="Prediction: who will act more on emotion tonight?" value={me.prediction} options={[["M", "The men"], ["W", "The women"], ["same", "No real difference"]]} onPick={v => save({ ...me, prediction: v })} />
-      <p style={{ color: C.muted, fontSize: 15, marginTop: 18 }}>{profileDone ? "All set. Watch the screen." : "Answer both to continue."}</p>
     </>);
   }
 
-  if (slide.type === "q") {
-    const cur = me.answers?.[slide.q.qid];
-    const pick = v => save({ ...me, answers: { ...(me.answers || {}), [slide.q.qid]: v } });
-    return wrap(<>
-      <p style={{ color: C.muted, fontSize: 15, margin: "0 0 10px" }}>Hot take {slide.num} of {TOTAL_Q}</p>
-      <p style={{ fontFamily: HEAD, fontSize: slide.q.text.length > 160 ? 24 : 28, lineHeight: 1.2, color: C.light, margin: "0 0 28px" }}>{slide.q.text}</p>
-      <div style={{ display: "flex", gap: 12 }}>
-        <button style={bigBtn(cur === "yes")} onClick={() => pick("yes")}>Yes</button>
-        <button style={bigBtn(cur === "no")} onClick={() => pick("no")}>No</button>
-      </div>
-      <p style={{ color: C.muted, fontSize: 15, marginTop: 18 }}>{cur ? "Locked in. You can change it until the host moves on." : "Tap your answer."}</p>
+  if (slide.type === "quiz") {
+    const pos = QUESTIONS.findIndex(q => !me.answers?.[q.qid]);
+    if (pos === -1) return wrap(<>
+      <h2 style={{ ...h2(), fontSize: 36 }}>All {TOTAL_Q} done!</h2>
+      <p style={{ fontSize: 20, lineHeight: 1.4 }}>Watch the screen while everyone else finishes.</p>
     </>);
+    const q = QUESTIONS[pos];
+    const answer = v => save({ ...me, answers: { ...(me.answers || {}), [q.qid]: v } });
+    return wrap(<QuizQuestion key={q.qid} q={q} num={pos + 1} onAnswer={answer} />);
   }
 
-  const msg = idx < SLIDES.findIndex(s => s.type === "profile") ? ["You’re in!", "Keep your phone open. Questions will appear here when the host starts."]
-    : slide.type === "profile" ? ["All set", "The first hot take is coming."]
-    : idx >= FIRST_RESULT ? ["You’re done!", "Eyes on the screen for the results."]
-    : ["Hang tight", "Watch the screen."];
   return wrap(<>
-    <h2 style={{ ...h2(), fontSize: 36 }}>{msg[0]}</h2>
-    <p style={{ fontSize: 20, lineHeight: 1.4 }}>{msg[1]}</p>
+    <h2 style={{ ...h2(), fontSize: 36 }}>All set</h2>
+    <p style={{ fontSize: 20, lineHeight: 1.4 }}>Keep this page open. The hot takes will appear here when the host starts.</p>
+  </>);
+}
+
+function QuizQuestion({ q, num, onAnswer }) {
+  const [start] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  const fire = useRef(onAnswer);
+  useEffect(() => { fire.current = onAnswer; });
+  useEffect(() => {
+    const t = setInterval(() => {
+      const n = Date.now();
+      setNow(n);
+      if (n - start >= Q_SECONDS * 1000) { clearInterval(t); fire.current("skip"); }
+    }, 250);
+    return () => clearInterval(t);
+  }, [start]);
+  const left = Math.max(0, Math.ceil(Q_SECONDS - (now - start) / 1000));
+  return (<>
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "0 0 10px" }}>
+      <p style={{ color: C.muted, fontSize: 15, margin: 0 }}>Hot take {num} of {TOTAL_Q}</p>
+      <p style={{ fontFamily: HEAD, fontSize: 22, margin: 0, color: left <= 5 ? C.hot : C.muted }}>{left}s</p>
+    </div>
+    <div style={{ height: 6, background: C.card, borderRadius: 3, marginBottom: 18, overflow: "hidden" }}>
+      <div style={{ height: "100%", width: `${100 * (num - 1) / TOTAL_Q}%`, background: C.hot }} />
+    </div>
+    <p style={{ fontFamily: HEAD, fontSize: q.text.length > 160 ? 24 : 28, lineHeight: 1.2, color: C.light, margin: "0 0 28px" }}>{q.text}</p>
+    <div style={{ display: "flex", gap: 12 }}>
+      <button style={bigBtn(false)} onClick={() => onAnswer("yes")}>Yes</button>
+      <button style={bigBtn(false)} onClick={() => onAnswer("no")}>No</button>
+    </div>
+    <p style={{ color: C.muted, fontSize: 15, marginTop: 18 }}>Go with your gut. Out of time = skipped.</p>
   </>);
 }
 
