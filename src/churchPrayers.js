@@ -163,12 +163,29 @@ export const CHURCH_DAYS = [
 ];
 
 // Which church prayer day to pray each morning and night this week (change freely).
-export const WEEK_MAP = {
-  mon: { am: { id: "d1" }, pm: { id: "d7" } },
-  tue: { am: { id: "d6" }, pm: { id: "d11" } },
-  wed: { am: { id: "d2" }, pm: { id: "d10" } },
-  thu: { am: { id: "d5", part: "Our home and generations" }, pm: { id: "d8" } },
-  fri: { am: { id: "d12" }, pm: { id: "d5", part: "Marriage and Our children" } },
-  sat: { am: { id: "d9" }, pm: { id: "d3" } },
-  sun: { am: { text: "Declarations from all 12 days, dedicating 2027" }, pm: null }
+// The 12 church days are woven into our own 5 themed days. Each day has a morning (5 AM) and a night
+// (10:30 PM) session built from one or more church days, so every point is prayed once inside the theme.
+// piece: { id, part? (only that group), decl? (include declarations), only? ("declare" = declarations only) }
+export const SESSIONS = {
+  mon: { theme: "Thanksgiving + self-examination",
+    am: { title: "Thanksgiving for 2026", focus: "Thank God for what He did, and thank Him ahead for 2027.", pieces: [{ id: "d1" }] },
+    pm: { title: "Grace to see and change", focus: "After today's self-examination: grace for our flaw and our sin pattern, and for the season ahead.", pieces: [{ id: "d8" }] } },
+  tue: { theme: "Water",
+    am: { title: "Water: healing and cleansing", focus: "Wash and renew us in body, mind and spirit. Health for us and our family.", pieces: [{ id: "d6" }] },
+    pm: { title: "Water: joy flows again", focus: "Rivers of joy. Secret tears turned to laughter and peace.", pieces: [{ id: "d11" }] } },
+  wed: { theme: "Fire",
+    am: { title: "Fire: power and purpose", focus: "Fresh fire of the Spirit. Divine solutions, and faithful stewardship of the power God gives.", pieces: [{ id: "d3" }, { id: "d9" }] },
+    pm: { title: "Fire: protection over our lives", focus: "A wall of fire around us. Long life and our family preserved.", pieces: [{ id: "d10" }] } },
+  thu: { theme: "Nature",
+    am: { title: "Nature: our home and generations", focus: "Rooted like a tree by the water. Our home, our family line, cycles broken.", pieces: [{ id: "d5", part: "Our home and generations" }] },
+    pm: { title: "Nature: fruitful and flourishing", focus: "Fruit that remains. Character, fruitfulness and growth in everything we do.", pieces: [{ id: "d7" }] } },
+  fri: { theme: "Air",
+    am: { title: "Air: soar and emerge", focus: "Rise on eagle's wings. Vision, destiny and divine emergence for 2027.", pieces: [{ id: "d2" }, { id: "d12" }] },
+    pm: { title: "Air: marriage and children", focus: "Release our marriage and our children, and everything ahead, into God's hands.", pieces: [{ id: "d5", part: "Marriage and Our children", decl: true }] } },
+  sat: { theme: "Full work day",
+    am: { title: "Declarations, part 1", focus: "Speak out what we prayed this week.", pieces: ["d1", "d8", "d6", "d11", "d3", "d9"].map(id => ({ id, only: "declare" })) },
+    pm: { title: "Declarations, part 2", focus: "Speak out what we prayed this week.", pieces: ["d10", "d5", "d7", "d2", "d12"].map(id => ({ id, only: "declare" })) } },
+  sun: { theme: "Dedicate the year",
+    am: { title: "Dedicate 2027", focus: "All the declarations, then give the whole year to God.", pieces: CHURCH_DAYS.filter(d => !d.missing).map(d => ({ id: d.id, only: "declare" })) },
+    pm: null }
 };

@@ -5,7 +5,7 @@
 // that all start with `us_` so nothing else is touched.
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { CATEGORIES, DAYS, TABLE, TABLE_COLS, WEEK_GOAL, OPTION_BANK } from "./becomingUsSchedule.js";
-import { CHURCH_DAYS, WEEK_MAP } from "./churchPrayers.js";
+import { CHURCH_DAYS, SESSIONS } from "./churchPrayers.js";
 
 const SB_URL = "https://sonbphyeomzzcdyuiotl.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNvbmJwaHllb216emNkeXVpb3RsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMyMzkxMjksImV4cCI6MjA4ODgxNTEyOX0.CtcZAFtqCQUOrzPBfhSfN5BZ1EQDJFVxa-FsjMX5IRg";
@@ -450,17 +450,25 @@ function Slideshow({ slides, title, onClose, onSeen }) {
   </div>;
 }
 
-// Build slides from church days. spec = [{id, part?}] ; part filters to matching groups.
-function churchSlides(spec) {
-  const out = [];
-  spec.forEach(({ id, part }) => {
-    const d = CHURCH_DAYS.find(x => x.id === id); if (!d || d.missing) return;
-    const pts = d.points.map((p, i) => ({ ...p, i })).filter(p => !part || (p.g && part.toLowerCase().includes(p.g.toLowerCase())));
-    if (!pts.length) return;
-    out.push({ type: "title", kicker: `DAY ${d.n} OF 12 · ${d.month.toUpperCase()}`, text: d.title, sub: part ? part : d.refs });
-    pts.forEach(p => out.push({ type: "point", key: `${d.id}:${p.i}`, label: p.g || `Day ${d.n} · ${d.title}`, text: p.t, sub: "" }));
-    if (!part) d.declare.forEach(x => out.push({ type: "declare", label: "Declare out loud", text: x }));
+// Points of one piece of a session: [{key, g, t, d}]
+function piecePoints(piece) {
+  const d = CHURCH_DAYS.find(x => x.id === piece.id); if (!d || d.missing || piece.only) return [];
+  return d.points.map((p, i) => ({ ...p, key: `${d.id}:${i}`, d })).filter(p => !piece.part || (p.g && piece.part.toLowerCase().includes(p.g.toLowerCase())));
+}
+const sessionPoints = ss => ss.pieces.flatMap(piecePoints);
+// Build the slides for one themed session (a morning or night prayer made from one or more church days).
+function sessionSlides(ss, theme, when) {
+  const out = [{ type: "title", kicker: `${when.toUpperCase()} · ${theme.toUpperCase()}`, text: ss.title, sub: ss.focus }];
+  const decls = [];
+  ss.pieces.forEach((pc, pi) => {
+    const d = CHURCH_DAYS.find(x => x.id === pc.id); if (!d || d.missing) return;
+    if (!pc.only) {
+      if (ss.pieces.length > 1) out.push({ type: "title", kicker: `PART ${pi + 1} OF ${ss.pieces.length} · ${theme.toUpperCase()}`, text: d.title, sub: d.refs });
+      piecePoints(pc).forEach(p => out.push({ type: "point", key: p.key, label: p.g || `${theme} · ${d.title}`, text: p.t, sub: "" }));
+    }
+    if (pc.only || !pc.part || pc.decl) d.declare.forEach(x => decls.push({ type: "declare", label: "Declare out loud", text: x }));
   });
+  if (decls.length) out.push({ type: "title", kicker: theme.toUpperCase(), text: "Declare out loud", sub: "Say these together, with faith." }, ...decls);
   out.push({ type: "end", text: "In Jesus' name" });
   return out;
 }
@@ -469,55 +477,54 @@ function churchSlides(spec) {
 function ChurchPrayers({ T, ui }) {
   const [prayed, setPrayed, st] = useKV("us_church_prayed", {});
   const [open, setOpen] = useState(null);
+  const [lib, setLib] = useState(false);
   const [show, setShow] = useState(null); // {title, slides}
-  const byId = Object.fromEntries(CHURCH_DAYS.map(d => [d.id, d]));
-  const todayKey = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][new Date().getDay()];
-  const tm = WEEK_MAP[todayKey] || {};
-  const start = (title, spec) => setShow({ title, slides: churchSlides(spec) });
-  const markSeen = useCallback(k => setPrayed(p => p[k] ? p : { ...p, [k]: true }), [setPrayed]);
   const total = CHURCH_DAYS.reduce((n, d) => n + d.points.length, 0);
   const got = Object.values(prayed).filter(Boolean).length;
   const tog = k => setPrayed(p => ({ ...p, [k]: !p[k] }));
-  const label = x => !x ? "" : x.text ? x.text : `Day ${byId[x.id].n}: ${byId[x.id].title}${x.part ? " (" + x.part + ")" : ""}`;
+  const todayKey = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][new Date().getDay()];
+  const tm = SESSIONS[todayKey] || {};
+  const start = (ss, theme, when) => setShow({ title: `${when}: ${ss.title}`, slides: sessionSlides(ss, theme, when) });
+  const markSeen = useCallback(k => setPrayed(p => p[k] ? p : { ...p, [k]: true }), [setPrayed]);
   const count = d => d.points.filter((_, i) => prayed[`${d.id}:${i}`]).length;
+  const sess = (ss, theme, when, dn) => { if (!ss) return null; const pts = sessionPoints(ss), c = pts.filter(p => prayed[p.key]).length;
+    return <div style={{ display: "flex", gap: 10, alignItems: "center", padding: "6px 0" }}>
+      <span style={{ flex: "0 0 62px", fontSize: 12, color: T.textSub }}>{when === "Morning" ? "5 AM" : "10:30 PM"}</span>
+      <div style={{ flex: 1, fontSize: 14, color: T.text }}><b>{ss.title}</b><div style={{ fontSize: 12, color: T.textSub }}>{ss.focus}</div></div>
+      <span style={{ fontSize: 12, color: T.textSub, whiteSpace: "nowrap" }}>{pts.length ? `${c}/${pts.length}` : ""}</span>
+      <button style={{ ...ui.btn("#7c5cbf"), padding: "5px 10px", fontSize: 12 }} onClick={() => start(ss, theme, `${dn} ${when.toLowerCase()}`)}>▶ Slideshow</button></div>; };
   return <div style={ui.card}>
     <Banner state={st} T={T} />
-    <div style={ui.h}>Church prayers for 2027 (12 days)</div>
-    <div style={ui.sub}>The main prayer points from our church's 12 days of prayer, kept in our own words, aimed at our lives, family, children and future. Tick each point as you pray it. {got} of {total} prayed.</div>
+    <div style={ui.h}>Our week of prayer, built from the church's 12 days</div>
+    <div style={ui.sub}>The 12 days of prayer are woven into our five themed days, so each morning and night session covers part of them inside that day's theme. Open a slideshow on the TV, press ▶, then use arrow keys, Enter or tap. Points are ticked as you move past them. {got} of {total} prayed.</div>
     <Bar pct={total ? (got / total) * 100 : 0} color="#7c5cbf" T={T} />
-    <label style={ui.lbl}>Slideshow for the TV</label>
-    <div style={ui.sub}>Big text, one prayer point at a time. Open this page on the TV (or cast it), press Start, then use the arrow keys, Enter, or tap. Points are ticked as you move past them.</div>
-    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
-      {tm.am?.id && <button style={ui.btn("#7c5cbf")} onClick={() => start("Morning prayer", [tm.am])}>▶ This morning: {label(tm.am)}</button>}
-      {tm.pm?.id && <button style={ui.btn("#7c5cbf")} onClick={() => start("Night prayer", [tm.pm])}>▶ Tonight: {label(tm.pm)}</button>}
-      <button style={ui.btn("#7c5cbf", true)} onClick={() => start("All 12 days", CHURCH_DAYS.map(d => ({ id: d.id })))}>▶ All 12 days</button>
+    {SESSIONS[todayKey] && <div style={{ margin: "10px 0 4px", padding: 10, borderRadius: 10, background: T.inputBg }}>
+      <div style={{ ...ui.lbl, marginTop: 0 }}>Today · {tm.theme}</div>
+      {sess(tm.am, tm.theme, "Morning", "Today")}{sess(tm.pm, tm.theme, "Night", "Today")}</div>}
+    {DAYS.map(d => { const m = SESSIONS[d.key]; if (!m) return null; return <div key={d.key} style={{ borderTop: `1px solid ${T.border}`, padding: "8px 0 2px" }}>
+      <div style={{ fontSize: 13, color: T.text }}><b>{d.name} {d.date.replace("Dec ", "")}</b> <span style={{ color: T.textSub }}>· {m.theme}</span></div>
+      {sess(m.am, m.theme, "Morning", d.name)}{sess(m.pm, m.theme, "Night", d.name)}</div>; })}
+    <div style={{ borderTop: `1px solid ${T.border}`, marginTop: 8, paddingTop: 8 }}>
+      <button onClick={() => setLib(!lib)} style={{ background: "none", border: "none", cursor: "pointer", color: T.accent, fontFamily: "'DM Sans',sans-serif", fontSize: 13, padding: 0 }}>{lib ? "▲" : "▼"} Full reading library: all 12 days with their points and scriptures</button>
+      {lib && CHURCH_DAYS.map(d => <div key={d.id} style={{ borderTop: `1px solid ${T.border}`, marginTop: 8 }}>
+        <button onClick={() => setOpen(open === d.id ? null : d.id)} style={{ width: "100%", textAlign: "left", background: "none", border: "none", padding: "10px 0", cursor: "pointer", fontFamily: "'DM Sans',sans-serif", color: T.text, display: "flex", justifyContent: "space-between", gap: 8 }}>
+          <span><b>Church Day {d.n} · {d.month}</b><br /><span style={{ fontSize: 13 }}>{d.title}</span></span>
+          <span style={{ fontSize: 12, color: T.textSub, whiteSpace: "nowrap" }}>{d.missing ? "not added" : `${count(d)}/${d.points.length}`} {open === d.id ? "▲" : "▼"}</span></button>
+        {open === d.id && <div style={{ paddingBottom: 12 }}>
+          {d.missing && <div style={ui.sub}>The Day 4 (April) document wasn't added yet. Send it and its prayer points will go here.</div>}
+          {d.refs && <div style={{ ...ui.sub, marginBottom: 6 }}>{d.refs}</div>}
+          {d.points.map((p, i) => { const k = `${d.id}:${i}`, on = !!prayed[k];
+            return <div key={i}>
+              {p.g && (i === 0 || d.points[i - 1].g !== p.g) && <div style={{ ...ui.lbl, color: "#7c5cbf" }}>{p.g}</div>}
+              <div onClick={() => tog(k)} style={{ display: "flex", gap: 10, padding: "6px 0", cursor: "pointer", alignItems: "flex-start" }}>
+                <div style={{ flex: "0 0 20px", height: 20, borderRadius: 6, border: "2px solid #7c5cbf", background: on ? "#7c5cbf" : "transparent", color: "#fff", fontSize: 12, textAlign: "center", lineHeight: "16px" }}>{on ? "✓" : ""}</div>
+                <div style={{ fontSize: 14, color: T.text, lineHeight: 1.45, textDecoration: on ? "line-through" : "none", opacity: on ? .6 : 1 }}>{p.t}</div></div></div>; })}
+          {d.declare.length > 0 && <div style={{ marginTop: 8, padding: 10, borderRadius: 10, background: T.inputBg }}>
+            <div style={{ ...ui.lbl, marginTop: 0 }}>Declare out loud</div>
+            {d.declare.map((x, i) => <div key={i} style={{ fontSize: 14, color: T.text, fontStyle: "italic", padding: "2px 0" }}>"{x}"</div>)}</div>}
+        </div>}
+      </div>)}
     </div>
-    <label style={ui.lbl}>This week: which day to pray</label>
-    {DAYS.map(d => { const m = WEEK_MAP[d.key]; if (!m) return null; return <div key={d.key} style={{ display: "flex", gap: 8, padding: "6px 0", borderTop: `1px solid ${T.border}`, fontSize: 13, color: T.text }}>
-      <b style={{ flex: "0 0 52px" }}>{d.name} {d.date.replace("Dec ", "")}</b>
-      <div style={{ flex: 1 }}>
-        {m.am && <div><span style={{ color: T.textSub }}>5 AM </span>{m.am.id ? <a style={{ color: T.accent, cursor: "pointer" }} onClick={() => setOpen(m.am.id)}>{label(m.am)}</a> : label(m.am)}</div>}
-        {m.pm && <div><span style={{ color: T.textSub }}>10:30 PM </span>{m.pm.id ? <a style={{ color: T.accent, cursor: "pointer" }} onClick={() => setOpen(m.pm.id)}>{label(m.pm)}</a> : label(m.pm)}</div>}
-      </div></div>; })}
-    <label style={ui.lbl}>All 12 days</label>
-    {CHURCH_DAYS.map(d => <div key={d.id} style={{ borderTop: `1px solid ${T.border}` }}>
-      <button onClick={() => setOpen(open === d.id ? null : d.id)} style={{ width: "100%", textAlign: "left", background: "none", border: "none", padding: "10px 0", cursor: "pointer", fontFamily: "'DM Sans',sans-serif", color: T.text, display: "flex", justifyContent: "space-between", gap: 8 }}>
-        <span><b>Day {d.n} · {d.month}</b><br /><span style={{ fontSize: 13 }}>{d.title}</span></span>
-        <span style={{ fontSize: 12, color: T.textSub, whiteSpace: "nowrap" }}>{!d.missing && <span onClick={e => { e.stopPropagation(); start(`Day ${d.n}`, [{ id: d.id }]); }} style={{ color: "#7c5cbf", fontWeight: 700, marginRight: 8 }}>▶ Slideshow</span>}{d.missing ? "not added" : `${count(d)}/${d.points.length}`} {open === d.id ? "▲" : "▼"}</span></button>
-      {open === d.id && <div style={{ paddingBottom: 12 }}>
-        {d.missing && <div style={ui.sub}>The Day 4 (April) document wasn't added yet. Send it and its prayer points will go here.</div>}
-        {d.refs && <div style={{ ...ui.sub, marginBottom: 6 }}>{d.refs}</div>}
-        {d.points.map((p, i) => { const k = `${d.id}:${i}`, on = !!prayed[k];
-          return <div key={i}>
-            {p.g && (i === 0 || d.points[i - 1].g !== p.g) && <div style={{ ...ui.lbl, color: "#7c5cbf" }}>{p.g}</div>}
-            <div onClick={() => tog(k)} style={{ display: "flex", gap: 10, padding: "6px 0", cursor: "pointer", alignItems: "flex-start" }}>
-              <div style={{ flex: "0 0 20px", height: 20, borderRadius: 6, border: "2px solid #7c5cbf", background: on ? "#7c5cbf" : "transparent", color: "#fff", fontSize: 12, textAlign: "center", lineHeight: "16px" }}>{on ? "✓" : ""}</div>
-              <div style={{ fontSize: 14, color: T.text, lineHeight: 1.45, textDecoration: on ? "line-through" : "none", opacity: on ? .6 : 1 }}>{p.t}</div></div></div>; })}
-        {d.declare.length > 0 && <div style={{ marginTop: 8, padding: 10, borderRadius: 10, background: T.inputBg }}>
-          <div style={{ ...ui.lbl, marginTop: 0 }}>Declare out loud</div>
-          {d.declare.map((x, i) => <div key={i} style={{ fontSize: 14, color: T.text, fontStyle: "italic", padding: "2px 0" }}>"{x}"</div>)}</div>}
-      </div>}
-    </div>)}
     {show && <Slideshow title={show.title} slides={show.slides} onSeen={markSeen} onClose={() => setShow(null)} />}
   </div>;
 }
