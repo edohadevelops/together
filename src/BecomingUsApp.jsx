@@ -4,8 +4,8 @@
 // Data lives in the same `together_data` table as the rest of Together, under keys
 // that all start with `us_` so nothing else is touched.
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { CATEGORIES, DAYS, TABLE, TABLE_COLS, WEEK_GOAL, OPTION_BANK } from "./becomingUsSchedule.js";
-import { CHURCH_DAYS, WEEK_MAP } from "./churchPrayers.js";
+import { CATEGORIES, DAYS, WEEK_GOAL, OPTION_BANK } from "./becomingUsSchedule.js";
+import { CHURCH_DAYS, SESSIONS } from "./churchPrayers.js";
 
 const SB_URL = "https://sonbphyeomzzcdyuiotl.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNvbmJwaHllb216emNkeXVpb3RsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMyMzkxMjksImV4cCI6MjA4ODgxNTEyOX0.CtcZAFtqCQUOrzPBfhSfN5BZ1EQDJFVxa-FsjMX5IRg";
@@ -102,6 +102,17 @@ function Banner({ state, T }) {
 
 // ── Week views (event-based ones tick blocks directly) ──────────────────────
 const W_START = 5, W_END = 24;
+// The week is editable: blocks are stored in `us_week_plan` (seeded from the default schedule on first edit).
+const seedPlan = () => Object.fromEntries(DAYS.map(d => [d.key, d.events.map((e, i) => ({ ...e, id: `${d.key}${i}` }))]));
+const hm = h => { const m = Math.round(h * 60), H = Math.min(23, Math.floor(m / 60)), M = m >= 1440 ? 59 : m % 60; return `${String(H).padStart(2, "0")}:${String(M).padStart(2, "0")}`; };
+function usePlan() {
+  const [saved, setSaved, st] = useKV("us_week_plan", null);
+  const plan = useMemo(() => DAYS.map(d => ({ ...d, events: [...(saved?.[d.key] || seedPlan()[d.key])].sort((a, b) => tmh(a.s) - tmh(b.s)) })), [saved]);
+  const edit = useCallback(fn => setSaved(prev => { const n = JSON.parse(JSON.stringify(prev || seedPlan())); fn(n); return n; }), [setSaved]);
+  return [plan, edit, st, setSaved];
+}
+const CAT_ICON = { prayer: "🙏", plan: "🧠", work: "🛵", outing: "🎉", meal: "🍽️", rest: "🛋️", travel: "🚗", church: "⛪", wind: "🌙" };
+const TCOLS = [["5–6 AM", 5, 6], ["6–10 AM", 6, 10], ["10–1:30", 10, 13.5], ["1:30–5 PM", 13.5, 17], ["5–10:30 PM", 17, 22.5], ["10:30 PM +", 22.5, 25]];
 function laneify(evs) {
   const sorted = evs.map((e, idx) => ({ ...e, idx })).sort((a, b) => tmh(a.s) - tmh(b.s));
   let cluster = [], cEnd = -1, ends = [];
@@ -115,13 +126,13 @@ function laneify(evs) {
   return sorted;
 }
 const hourLabel = h => { const H = h % 12 || 12; return H + (h >= 12 && h < 24 ? " PM" : " AM"); };
-function EventBlock({ e, d, done, tick, style, choice }) {
-  const k = `e:${d.key}:${e.idx}`, on = !!done[k];
-  return <button onClick={() => tick(k)} title={`${e.t} ${e.s} to ${e.e}`}
-    style={{ position: "absolute", overflow: "hidden", textAlign: "left", cursor: "pointer", border: "2px solid rgba(0,0,0,.25)", borderRadius: 8, padding: "3px 5px", color: "#fff", fontSize: 11, lineHeight: 1.2, fontFamily: "'DM Sans',sans-serif", background: CATEGORIES[e.c].color, opacity: on ? 0.45 : 1, ...style }}>
-    <b style={{ textDecoration: on ? "line-through" : "none" }}>{on ? "✓ " : ""}{e.t}</b><div style={{ opacity: .85, fontSize: 10 }}>{e.s}–{e.e}{e.o ? " · " + (choice?.[`${d.key}:${e.idx}`] || "pick one") : ""}</div></button>;
+function EventBlock({ e, done, tick, style, choice, drag }) {
+  const k = `e:${e.id}`, on = !!done[k];
+  return <div role="button" tabIndex={0} draggable={!!drag} onDragStart={drag ? ev => drag.start(ev, e) : undefined} onClick={() => tick(k)} onKeyDown={ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); tick(k); } }} title={`${e.t} ${e.s} to ${e.e}`}
+    style={{ position: "absolute", overflow: "hidden", textAlign: "left", cursor: drag ? "grab" : "pointer", border: "2px solid rgba(0,0,0,.25)", borderRadius: 8, padding: "3px 5px", color: "#fff", fontSize: 11, lineHeight: 1.2, fontFamily: "'DM Sans',sans-serif", background: CATEGORIES[e.c].color, opacity: on ? 0.45 : 1, boxSizing: "border-box", ...style }}>
+    <b style={{ textDecoration: on ? "line-through" : "none" }}>{on ? "✓ " : ""}{e.t}</b><div style={{ opacity: .85, fontSize: 10 }}>{e.s}–{e.e}{e.o ? " · " + (choice?.[e.id] || "pick one") : ""}</div></div>;
 }
-function HorizontalView({ T, done, tick, choice }) {
+function HorizontalView({ T, plan, done, tick, choice, dnd }) {
   const HW = 64, ROWH = 84, w = (W_END - W_START) * HW;
   const hours = Array.from({ length: W_END - W_START }, (_, i) => W_START + i);
   return <div style={{ overflowX: "auto", background: T.surface, border: `1px solid ${T.border}`, borderRadius: 16, marginBottom: 14 }}>
@@ -130,91 +141,140 @@ function HorizontalView({ T, done, tick, choice }) {
         <div style={{ flex: "0 0 74px" }} />
         {hours.map(h => <div key={h} style={{ flex: `0 0 ${HW}px`, fontSize: 10, color: T.textSub, padding: "6px 0 6px 3px", borderLeft: `1px solid ${T.border}` }}>{hourLabel(h)}</div>)}
       </div>
-      {DAYS.map(d => <div key={d.key} style={{ display: "flex", borderBottom: `1px solid ${T.border}` }}>
+      {plan.map(d => <div key={d.key} style={{ display: "flex", borderBottom: `1px solid ${T.border}` }}>
         <div style={{ flex: "0 0 74px", padding: 8, position: "sticky", left: 0, background: T.surface, zIndex: 2, borderRight: `1px solid ${T.border}` }}>
           <div style={{ color: T.text, fontWeight: 700, fontSize: 13 }}>{d.name} {d.date.replace("Dec ", "")}</div><div style={{ fontSize: 10, color: T.textSub }}>{d.theme}</div></div>
-        <div style={{ position: "relative", height: ROWH, width: w, flex: "0 0 auto", backgroundImage: `linear-gradient(to right, ${T.border} 1px, transparent 1px)`, backgroundSize: `${HW}px 100%` }}>
-          {laneify(d.events).map(e => <EventBlock key={e.idx} e={e} d={d} done={done} tick={tick} choice={choice}
+        <div onDragOver={ev => ev.preventDefault()} onDrop={ev => { ev.preventDefault(); const dr = dnd.ref.current; if (!dr) return; const r = ev.currentTarget.getBoundingClientRect(); dnd.move(dr, d.key, W_START + (ev.clientX - r.left - dr.offX) / HW); }} style={{ position: "relative", height: ROWH, width: w, flex: "0 0 auto", backgroundImage: `linear-gradient(to right, ${T.border} 1px, transparent 1px)`, backgroundSize: `${HW}px 100%` }}>
+          {laneify(d.events).map(e => <EventBlock key={e.id} e={e} d={d} done={done} tick={tick} choice={choice} drag={dnd}
             style={{ left: (tmh(e.s) - W_START) * HW, width: Math.max(22, (tmh(e.e) - tmh(e.s)) * HW), top: (e.lane * ROWH) / e.lanes, height: ROWH / e.lanes }} />)}
         </div></div>)}
     </div></div>;
 }
-function CalendarView({ T, done, tick, choice }) {
+function CalendarView({ T, plan, done, tick, choice, dnd }) {
   const CP = 56, CH = (W_END - W_START) * CP;
   return <div style={{ overflowX: "auto", background: T.surface, border: `1px solid ${T.border}`, borderRadius: 16, marginBottom: 14 }}>
     <div style={{ display: "grid", gridTemplateColumns: "48px repeat(7, minmax(120px, 1fr))", minWidth: 900 }}>
       <div />
-      {DAYS.map(d => <div key={d.key} style={{ padding: 8, borderLeft: `1px solid ${T.border}`, borderBottom: `1px solid ${T.border}` }}><div style={{ color: T.text, fontWeight: 700, fontSize: 13 }}>{d.name} {d.date.replace("Dec ", "")}</div><div style={{ fontSize: 10, color: T.textSub }}>{d.theme}</div></div>)}
+      {plan.map(d => <div key={d.key} style={{ padding: 8, borderLeft: `1px solid ${T.border}`, borderBottom: `1px solid ${T.border}` }}><div style={{ color: T.text, fontWeight: 700, fontSize: 13 }}>{d.name} {d.date.replace("Dec ", "")}</div><div style={{ fontSize: 10, color: T.textSub }}>{d.theme}</div></div>)}
       <div style={{ position: "relative", height: CH }}>{Array.from({ length: W_END - W_START }, (_, i) => <div key={i} style={{ position: "absolute", top: i * CP, right: 4, fontSize: 10, color: T.textSub, transform: "translateY(-50%)" }}>{i ? hourLabel(W_START + i) : ""}</div>)}</div>
-      {DAYS.map(d => <div key={d.key} style={{ position: "relative", height: CH, borderLeft: `1px solid ${T.border}`, backgroundImage: `linear-gradient(to bottom, ${T.border} 1px, transparent 1px)`, backgroundSize: `100% ${CP}px` }}>
-        {laneify(d.events).map(e => <EventBlock key={e.idx} e={e} d={d} done={done} tick={tick} choice={choice}
+      {plan.map(d => <div key={d.key} onDragOver={ev => ev.preventDefault()} onDrop={ev => { ev.preventDefault(); const dr = dnd.ref.current; if (!dr) return; const r = ev.currentTarget.getBoundingClientRect(); dnd.move(dr, d.key, W_START + (ev.clientY - r.top - dr.offY) / CP); }} style={{ position: "relative", height: CH, borderLeft: `1px solid ${T.border}`, backgroundImage: `linear-gradient(to bottom, ${T.border} 1px, transparent 1px)`, backgroundSize: `100% ${CP}px` }}>
+        {laneify(d.events).map(e => <EventBlock key={e.id} e={e} d={d} done={done} tick={tick} choice={choice} drag={dnd}
           style={{ top: (tmh(e.s) - W_START) * CP, height: Math.max(18, (tmh(e.e) - tmh(e.s)) * CP), left: `${(e.lane * 100) / e.lanes}%`, width: `${100 / e.lanes}%` }} />)}
       </div>)}
     </div></div>;
 }
 
 // ── WEEK ────────────────────────────────────────────────────────────────────
+function EventEditor({ e, day, ui, T, onSave, onDelete, onCancel }) {
+  const [x, setX] = useState({ ...e, day, opts: (e.o || []).join(", ") });
+  const set = o => setX(v => ({ ...v, ...o }));
+  return <div onClick={ev => ev.stopPropagation()} style={{ background: T.inputBg, borderRadius: 12, padding: 10, margin: "6px 0" }}>
+    <label style={{ ...ui.lbl, marginTop: 0 }}>Title</label><input style={ui.inp} value={x.t} onChange={ev => set({ t: ev.target.value })} />
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      <div style={{ flex: "1 1 110px" }}><label style={ui.lbl}>Day</label><select style={ui.inp} value={x.day} onChange={ev => set({ day: ev.target.value })}>{DAYS.map(d => <option key={d.key} value={d.key}>{d.name} {d.date}</option>)}</select></div>
+      <div style={{ flex: "1 1 90px" }}><label style={ui.lbl}>Start</label><input style={ui.inp} type="time" value={x.s} onChange={ev => set({ s: ev.target.value })} /></div>
+      <div style={{ flex: "1 1 90px" }}><label style={ui.lbl}>End</label><input style={ui.inp} type="time" value={x.e} onChange={ev => set({ e: ev.target.value })} /></div>
+      <div style={{ flex: "1 1 130px" }}><label style={ui.lbl}>Type</label><select style={ui.inp} value={x.c} onChange={ev => set({ c: ev.target.value })}>{Object.entries(CATEGORIES).map(([k, c]) => <option key={k} value={k}>{c.label}</option>)}</select></div></div>
+    <label style={ui.lbl}>Note</label><input style={ui.inp} value={x.n || ""} onChange={ev => set({ n: ev.target.value })} />
+    <label style={ui.lbl}>Options to pick from (separate with commas, leave empty if none)</label><input style={ui.inp} value={x.opts} onChange={ev => set({ opts: ev.target.value })} placeholder="this, this, this" />
+    <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+      <button style={ui.btn()} onClick={() => { if (!x.t.trim() || !x.s || !x.e || tmh(x.e) <= tmh(x.s)) return; const { day: dk, opts, ...rest } = x; const o = opts.split(",").map(v => v.trim()).filter(Boolean); const ev = { ...rest }; if (o.length) ev.o = o; else delete ev.o; if (!ev.n) delete ev.n; onSave(ev, dk); }}>Save</button>
+      <button style={ui.btn(T.accent, true)} onClick={onCancel}>Cancel</button>
+      {onDelete && <button style={ui.btn("#d6457a", true)} onClick={onDelete}>Delete block</button>}</div>
+    {tmh(x.e) <= tmh(x.s) && <div style={{ ...ui.sub, color: "#d6457a" }}>End time must be after the start time.</div>}
+  </div>;
+}
+
 function WeekTab({ T, ui }) {
   const [done, setDone, st] = useKV("us_week_done", {});
   const [income, setIncome, st2] = useKV("us_week_income", {});
   const [choice, setChoice, st3] = useKV("us_week_choice", {});
+  const [plan, edit, st4, setSaved] = usePlan();
   const todayStr = today();
   const startIdx = DAYS.findIndex(d => `2026-12-${d.date.replace("Dec ", "").padStart(2, "0")}` === todayStr);
   const [di, setDi] = useState(startIdx >= 0 ? startIdx : 0);
   const [wview, setWview] = useState(() => { try { return localStorage.getItem("together_us_weekview") || "table"; } catch { return "table"; } });
+  const [editId, setEditId] = useState(null);   // block being edited, or "new"
+  const [confirmReset, setConfirmReset] = useState(false);
   const pickView = v => { setWview(v); try { localStorage.setItem("together_us_weekview", v); } catch { /* storage unavailable */ } };
-  const day = DAYS[di];
+  const day = plan[di];
   const listRef = useRef(null);
+  const dragRef = useRef(null);
   const tick = k => setDone(d => ({ ...d, [k]: !d[k] }));
-  const dayDone = name => { const d = DAYS.find(x => x.name === name); const n = d.events.filter((_, i) => done[`e:${d.key}:${i}`]).length; return `${n}/${d.events.length} done`; };
-  const totalBlocks = DAYS.reduce((n, d) => n + d.events.length, 0);
-  const doneBlocks = Object.entries(done).filter(([k, v]) => v && k.startsWith("e:")).length;
+  // move a block to a day (and a start time, if given), keeping its length
+  const moveBlock = useCallback((id, dayKey, startH) => edit(n => {
+    let ev = null; for (const k of Object.keys(n)) { const i = n[k].findIndex(x => x.id === id); if (i >= 0) { ev = n[k].splice(i, 1)[0]; break; } }
+    if (!ev) return;
+    if (startH != null) { const dur = tmh(ev.e) - tmh(ev.s); const s0 = Math.max(0, Math.min(24 - dur, Math.round(startH * 4) / 4)); ev.s = hm(s0); ev.e = hm(s0 + dur); }
+    n[dayKey].push(ev);
+  }), [edit]);
+  const dnd = { ref: dragRef,
+    start: (ev, e) => { const r = ev.currentTarget.getBoundingClientRect(); dragRef.current = { id: e.id, offX: ev.clientX - r.left, offY: ev.clientY - r.top }; try { ev.dataTransfer.setData("text/plain", e.id); ev.dataTransfer.effectAllowed = "move"; } catch { /* ignore */ } },
+    move: (dr, dayKey, startH) => { moveBlock(dr.id, dayKey, startH); dragRef.current = null; } };
+  const saveBlock = (ev, dk) => { edit(n => { for (const k of Object.keys(n)) { const i = n[k].findIndex(x => x.id === ev.id); if (i >= 0) { n[k].splice(i, 1); break; } } n[dk].push(ev); }); setEditId(null); const ni = DAYS.findIndex(d => d.key === dk); if (ni >= 0) setDi(ni); };
+  const delBlock = id => { edit(n => { for (const k of Object.keys(n)) n[k] = n[k].filter(x => x.id !== id); }); setEditId(null); };
+  const dayDone = name => { const d = plan.find(x => x.name === name); const n = d.events.filter(e => done[`e:${e.id}`]).length; return `${n}/${d.events.length} done`; };
+  const totalBlocks = plan.reduce((n, d) => n + d.events.length, 0);
+  const ids = new Set(plan.flatMap(d => d.events.map(e => `e:${e.id}`)));
+  const doneBlocks = Object.entries(done).filter(([k, v]) => v && ids.has(k)).length;
   const earned = Object.values(income).reduce((n, v) => n + (Number(v) || 0), 0);
+  const table = plan.map(d => ({ d, cells: TCOLS.map(([, a, b]) => d.events.filter(e => tmh(e.s) >= a && tmh(e.s) < b)) }));
+  const st5 = [st, st2, st3, st4];
   return <div>
-    <Banner state={[st, st2, st3].includes("offline") ? "offline" : [st, st2, st3].every(x => x === "ready") ? "ready" : "loading"} T={T} />
+    <Banner state={st5.includes("offline") ? "offline" : st5.every(x => x === "ready") ? "ready" : "loading"} T={T} />
     <div style={ui.card}>
       <div style={ui.h}>Becoming You Week · Dec 14 to 20</div>
-      <div style={ui.sub}>In the table, tap a block to open that day. In the timetable and calendar, tap a block to check it off. Prayer 5 to 6 AM and 10:30 PM, work 6 to 10 AM, planning Mon to Thu, evening deliveries. Slots with choices let you pick one: tap an option in the day list below.</div>
+      <div style={ui.sub}>Everything here can be changed and it saves. In the timetable and calendar, drag a block to another day or time. In the day list, tap ✎ to edit a block, change its day or time, delete it, or add a new one. Tap a block to check it off. Slots with choices let you pick one in the day list.</div>
       <div style={{ margin: "12px 0 4px", fontSize: 12, color: T.textSub }}>Whole week: {doneBlocks} of {totalBlocks} steps done</div>
-      <Bar pct={(doneBlocks / totalBlocks) * 100} T={T} />
+      <Bar pct={totalBlocks ? (doneBlocks / totalBlocks) * 100 : 0} T={T} />
       <label style={ui.lbl}>How do you want to see the week?</label>
       <select style={ui.inp} value={wview} onChange={e => pickView(e.target.value)} aria-label="Week view">
         <option value="table">Table: big color blocks (at a glance)</option>
-        <option value="horizontal">Horizontal timetable: days as rows, time across</option>
-        <option value="calendar">Calendar: days as columns, time down</option>
+        <option value="horizontal">Horizontal timetable: days as rows, time across (drag blocks)</option>
+        <option value="calendar">Calendar: days as columns, time down (drag blocks)</option>
         <option value="day">Day checklist only</option>
       </select>
     </div>
-    {wview === "horizontal" && <HorizontalView T={T} done={done} tick={tick} choice={choice} />}
-    {wview === "calendar" && <CalendarView T={T} done={done} tick={tick} choice={choice} />}
+    {wview === "horizontal" && <HorizontalView T={T} plan={plan} done={done} tick={tick} choice={choice} dnd={dnd} />}
+    {wview === "calendar" && <CalendarView T={T} plan={plan} done={done} tick={tick} choice={choice} dnd={dnd} />}
     {wview === "table" && <div style={{ ...ui.card, overflowX: "auto", padding: 10 }}>
       <table style={{ borderCollapse: "separate", borderSpacing: 5, minWidth: 760, width: "100%", tableLayout: "fixed" }}>
-        <thead><tr><th style={{ width: 54 }} />{TABLE_COLS.map((c, i) => <th key={i} style={{ color: T.textSub, fontSize: 12, padding: 4 }}>{c}</th>)}</tr></thead>
-        <tbody>{TABLE.map(r => <tr key={r.day}>
-          <th style={{ color: T.text, fontSize: 14, textAlign: "left" }}>{r.day}<div style={{ fontSize: 10, color: T.textSub, fontWeight: 400 }}>Dec {r.date}</div><div style={{ fontSize: 10, color: "#3DBF8A", fontWeight: 700 }}>{dayDone(r.day)}</div></th>
-          {r.cells.map((c, i) => <td key={i} colSpan={c.span || 1} onClick={() => { setDi(DAYS.findIndex(d => d.name === r.day)); setTimeout(() => listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }}
-            style={{ background: CATEGORIES[c.c].color, color: "#fff", borderRadius: 12, padding: "8px 6px", textAlign: "center", cursor: "pointer", height: 104, verticalAlign: "middle" }}>
-            <div style={{ fontSize: 22 }}>{c.i}</div>
-            <div style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.2 }}>{c.t}</div>
-            {c.s && <div style={{ fontSize: 10, opacity: 0.9, marginTop: 2 }}>{c.s}</div>}</td>)}
+        <thead><tr><th style={{ width: 54 }} />{TCOLS.map(([c], i) => <th key={i} style={{ color: T.textSub, fontSize: 12, padding: 4 }}>{c}</th>)}</tr></thead>
+        <tbody>{table.map(({ d, cells }) => <tr key={d.key}>
+          <th style={{ color: T.text, fontSize: 14, textAlign: "left" }}>{d.name}<div style={{ fontSize: 10, color: T.textSub, fontWeight: 400 }}>{d.date}</div><div style={{ fontSize: 10, color: "#3DBF8A", fontWeight: 700 }}>{dayDone(d.name)}</div></th>
+          {cells.map((evs, i) => { const f = evs[0]; return <td key={i} onClick={() => { setDi(plan.findIndex(x => x.key === d.key)); setTimeout(() => listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }}
+            style={{ background: f ? CATEGORIES[f.c].color : T.inputBg, color: "#fff", borderRadius: 12, padding: "8px 6px", textAlign: "center", cursor: "pointer", height: 104, verticalAlign: "middle", opacity: f ? 1 : .5 }}>
+            {f ? <><div style={{ fontSize: 22 }}>{CAT_ICON[f.c]}</div>
+              <div style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.2 }}>{f.t}</div>
+              {f.o && <div style={{ fontSize: 10, opacity: .9, marginTop: 2 }}>{choice[f.id] || "pick one"}</div>}
+              {evs.length > 1 && <div style={{ fontSize: 10, opacity: .9, marginTop: 2 }}>{evs.slice(1, 3).map(x => x.t).join(" · ")}{evs.length > 3 ? ` +${evs.length - 3}` : ""}</div>}</>
+              : <div style={{ fontSize: 11, color: T.textSub }}>free</div>}</td>; })}
         </tr>)}</tbody>
       </table>
     </div>}
     <div style={ui.card} ref={listRef}>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
-        {DAYS.map((d, i) => <button key={d.key} onClick={() => setDi(i)} style={{ ...ui.btn(T.accent, i !== di), padding: "6px 12px" }}>{d.name} {d.date.replace("Dec ", "")}</button>)}
+        {plan.map((d, i) => <button key={d.key} onClick={() => { setDi(i); setEditId(null); }}
+          onDragOver={ev => ev.preventDefault()} onDrop={ev => { ev.preventDefault(); const dr = dragRef.current; if (dr) { moveBlock(dr.id, d.key, null); dragRef.current = null; } }}
+          style={{ ...ui.btn(T.accent, i !== di), padding: "6px 12px" }}>{d.name} {d.date.replace("Dec ", "")}</button>)}
       </div>
       <div style={{ ...ui.h, fontSize: 17 }}>{day.name} {day.date} · {day.theme}</div>
-      {day.events.map((e, i) => { const k = `e:${day.key}:${i}`; return <div key={i} onClick={() => tick(k)} style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "8px 4px", borderBottom: `1px solid ${T.border}`, cursor: "pointer", opacity: done[k] ? 0.55 : 1 }}>
+      <div style={{ ...ui.sub, marginBottom: 4 }}>Drag a row onto another day's button above to move it there.</div>
+      {day.events.map(e => { const k = `e:${e.id}`;
+        if (editId === e.id) return <EventEditor key={e.id} e={e} day={day.key} ui={ui} T={T} onSave={saveBlock} onDelete={() => delBlock(e.id)} onCancel={() => setEditId(null)} />;
+        return <div key={e.id} draggable onDragStart={ev => dnd.start(ev, e)} onClick={() => tick(k)} style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "8px 4px", borderBottom: `1px solid ${T.border}`, cursor: "pointer", opacity: done[k] ? 0.55 : 1 }}>
         <div style={{ width: 22, height: 22, borderRadius: 6, border: `2px solid ${CATEGORIES[e.c].color}`, background: done[k] ? CATEGORIES[e.c].color : "transparent", color: "#fff", fontSize: 13, textAlign: "center", lineHeight: "18px", flexShrink: 0 }}>{done[k] ? "✓" : ""}</div>
         <div style={{ flex: 1 }}>
           <div style={{ color: T.text, fontSize: 14, fontWeight: 600, textDecoration: done[k] ? "line-through" : "none" }}>{e.t}</div>
           <div style={{ fontSize: 12, color: T.textSub }}>{e.s} to {e.e} · {CATEGORIES[e.c].label}{e.n ? " · " + e.n : ""}</div>
           {e.o && <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
-            {e.o.map(o => { const on = choice[`${day.key}:${i}`] === o; return <button key={o} onClick={ev => { ev.stopPropagation(); setChoice(c => ({ ...c, [`${day.key}:${i}`]: on ? null : o })); }}
+            {e.o.map(o => { const on = choice[e.id] === o; return <button key={o} onClick={ev => { ev.stopPropagation(); setChoice(c => ({ ...c, [e.id]: on ? null : o })); }}
               style={{ padding: "5px 10px", borderRadius: 99, border: `1.5px solid ${CATEGORIES[e.c].color}`, background: on ? CATEGORIES[e.c].color : "transparent", color: on ? "#fff" : T.text, fontSize: 12, cursor: "pointer", fontFamily: "'DM Sans',sans-serif", textAlign: "left" }}>{on ? "✓ " : ""}{o}</button>; })}
-            {!choice[`${day.key}:${i}`] && <span style={{ fontSize: 11, color: T.textSub, alignSelf: "center" }}>pick one when you decide</span>}</div>}
-        </div></div>; })}
+            {!choice[e.id] && <span style={{ fontSize: 11, color: T.textSub, alignSelf: "center" }}>pick one when you decide</span>}</div>}
+        </div>
+        <button aria-label={`Edit ${e.t}`} onClick={ev => { ev.stopPropagation(); setEditId(e.id); }} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 16, color: T.textSub }}>✎</button></div>; })}
+      {editId === "new" ? <EventEditor e={{ id: uid(), t: "", s: "12:00", e: "13:00", c: "plan" }} day={day.key} ui={ui} T={T} onSave={saveBlock} onCancel={() => setEditId(null)} />
+        : <div style={{ marginTop: 8 }}><button style={ui.btn(T.accent, true)} onClick={() => setEditId("new")}>+ Add a block to {day.name}</button></div>}
       <label style={ui.lbl}>Delivery income for {day.name} ($){day.goal ? ` · goal $${day.goal}` : " · no deliveries planned"}</label>
       <input style={{ ...ui.inp, maxWidth: 160 }} type="number" min="0" value={income[day.key] ?? ""} onChange={e => setIncome(v => ({ ...v, [day.key]: e.target.value }))} placeholder="0" />
       <div style={{ marginTop: 12, fontSize: 12, color: T.textSub }}>Week total ${earned} of ${WEEK_GOAL.toLocaleString()} goal</div>
@@ -227,6 +287,10 @@ function WeekTab({ T, ui }) {
         <div style={{ color: T.text, fontWeight: 700, fontSize: 14 }}>{g.el}</div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>{g.items.map(x => <span key={x} style={{ padding: "4px 10px", borderRadius: 99, background: T.inputBg, color: T.text, fontSize: 12 }}>{x}</span>)}</div></div>)}
       <div style={{ ...ui.sub, marginTop: 10 }}>Hours, tickets and openings are not confirmed. Check before you go.</div>
+      <div style={{ marginTop: 12 }}>{confirmReset ? <>
+        <span style={{ fontSize: 12, color: T.textSub }}>Put the whole week back to the original plan? </span>
+        <button style={ui.btn("#d6457a")} onClick={() => { setSaved(null); setConfirmReset(false); }}>Yes, reset</button> <button style={ui.btn(T.accent, true)} onClick={() => setConfirmReset(false)}>No</button></>
+        : <button style={ui.btn(T.accent, true)} onClick={() => setConfirmReset(true)}>Reset week to the original plan</button>}</div>
     </div>
   </div>;
 }
@@ -378,6 +442,30 @@ function MarriageTab({ T, ui }) {
     </div></div>;
 }
 
+// Bible text for the readings (KJV, loaded from a public Bible API; falls back to just the reference).
+const BIBLE = new Map();
+const bibleLink = r => `https://www.biblegateway.com/passage/?search=${encodeURIComponent(r)}&version=KJV`;
+function loadScripture(r) {
+  if (!BIBLE.has(r)) { const o = { text: null, p: null };
+    o.p = fetch(`https://bible-api.com/${encodeURIComponent(r)}?translation=kjv`).then(x => x.ok ? x.json() : {}).then(j => { o.text = (j.text || "").trim(); }).catch(() => { o.text = ""; });
+    BIBLE.set(r, o); }
+  return BIBLE.get(r);
+}
+function Scripture({ passage }) {
+  const [, bump] = useState(0);
+  const o = loadScripture(passage);
+  useEffect(() => { let live = true; o.p.then(() => { if (live) bump(x => x + 1); }); return () => { live = false; }; }, [o]);
+  const t = o.text, n = (t || "").length;
+  const fz = n > 700 ? "clamp(18px,2.1vw,32px)" : n > 420 ? "clamp(20px,2.6vw,40px)" : n > 220 ? "clamp(24px,3.3vw,52px)" : "clamp(28px,4.4vw,72px)";
+  return <>
+    <div style={{ fontFamily: "'Playfair Display',Georgia,serif", fontSize: "clamp(26px,3.6vw,56px)", color: "#ffd479", marginBottom: "3vh" }}>{passage}</div>
+    {t === null ? <div style={{ fontSize: "clamp(18px,2vw,30px)", color: "#b9bde8" }}>Loading the reading…</div>
+      : t ? <div style={{ fontSize: fz, lineHeight: 1.45, whiteSpace: "pre-wrap", maxWidth: 1500, maxHeight: "62vh", overflow: "hidden" }}>{t}</div>
+      : <div style={{ fontSize: "clamp(20px,2.6vw,40px)", color: "#b9bde8" }}>Open your Bible and read {passage} together.</div>}
+    {t && <div style={{ marginTop: "2.5vh", fontSize: "clamp(13px,1.3vw,20px)", color: "#8f94c9" }}>King James Version</div>}
+  </>;
+}
+
 // ── PRAYER SLIDESHOW (for the TV) ───────────────────────────────────────────
 // Full-screen, big text, one prayer point per slide. Keys: arrows / space / Enter = next,
 // Backspace = back, P = auto-play on/off, F = full screen, Esc = close. Tap right/left side on a touch screen.
@@ -414,18 +502,19 @@ function Slideshow({ slides, title, onClose, onSeen }) {
     let lock; try { navigator.wakeLock?.request("screen").then(l => { lock = l; }).catch(() => {}); } catch { /* ignore */ }
     return () => { try { lock?.release(); if (document.fullscreenElement) document.exitFullscreen(); } catch { /* ignore */ } };
   }, []);
+  useEffect(() => { slides.forEach(x => { if (x.type === "scripture") loadScripture(x.passage); }); }, [slides]);
   const s = slides[i] || {};
   const big = s.type === "point" || s.type === "declare" || s.type === "req";
   const fz = big ? (s.text.length > 150 ? "clamp(26px,3.6vw,56px)" : s.text.length > 90 ? "clamp(30px,4.4vw,70px)" : "clamp(34px,5.4vw,88px)") : "clamp(34px,5.6vw,92px)";
   const btn = { background: "rgba(255,255,255,.12)", border: "1px solid rgba(255,255,255,.25)", color: "#fff", borderRadius: 10, padding: "8px 16px", fontSize: 16, cursor: "pointer", fontFamily: "'DM Sans',sans-serif" };
   return <div onMouseMove={wake} onTouchStart={wake} role="dialog" aria-label="Prayer slideshow"
     style={{ position: "fixed", inset: 0, zIndex: 9999, color: "#fff", fontFamily: "'DM Sans',sans-serif", cursor: bar ? "default" : "none",
-      background: s.type === "declare" ? "radial-gradient(circle at 50% 40%,#5a3b12,#1b1206 75%)" : s.type === "title" ? "radial-gradient(circle at 50% 40%,#3b2a7a,#120d2b 75%)" : "radial-gradient(circle at 50% 40%,#1f2250,#0a0b1e 80%)" }}>
+      background: s.type === "scripture" ? "radial-gradient(circle at 50% 40%,#17415a,#06141d 80%)" : s.type === "declare" ? "radial-gradient(circle at 50% 40%,#5a3b12,#1b1206 75%)" : s.type === "title" ? "radial-gradient(circle at 50% 40%,#3b2a7a,#120d2b 75%)" : "radial-gradient(circle at 50% 40%,#1f2250,#0a0b1e 80%)" }}>
     <div onClick={() => go(-1)} style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: "30%" }} />
     <div onClick={() => go(1)} style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: "70%" }} />
     <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", padding: "6vh 8vw", pointerEvents: "none" }}>
       {s.label && <div style={{ fontSize: "clamp(16px,2vw,30px)", letterSpacing: ".14em", textTransform: "uppercase", color: "#c9b6ff", marginBottom: "3.5vh" }}>{s.label}</div>}
-      {s.type === "title" ? <>
+      {s.type === "scripture" ? <Scripture passage={s.passage} /> : s.type === "title" ? <>
         <div style={{ fontSize: "clamp(18px,2.4vw,36px)", color: "#ffd479", letterSpacing: ".1em", marginBottom: "3vh" }}>{s.kicker}</div>
         <div style={{ fontFamily: "'Playfair Display',Georgia,serif", fontSize: fz, lineHeight: 1.15, fontWeight: 700 }}>{s.text}</div>
         {s.sub && <div style={{ marginTop: "4vh", fontSize: "clamp(16px,2vw,30px)", color: "#b9bde8" }}>{s.sub}</div>}
@@ -450,74 +539,139 @@ function Slideshow({ slides, title, onClose, onSeen }) {
   </div>;
 }
 
-// Build slides from church days. spec = [{id, part?}] ; part filters to matching groups.
-function churchSlides(spec) {
-  const out = [];
-  spec.forEach(({ id, part }) => {
-    const d = CHURCH_DAYS.find(x => x.id === id); if (!d || d.missing) return;
-    const pts = d.points.map((p, i) => ({ ...p, i })).filter(p => !part || (p.g && part.toLowerCase().includes(p.g.toLowerCase())));
-    if (!pts.length) return;
-    out.push({ type: "title", kicker: `DAY ${d.n} OF 12 · ${d.month.toUpperCase()}`, text: d.title, sub: part ? part : d.refs });
-    pts.forEach(p => out.push({ type: "point", key: `${d.id}:${p.i}`, label: p.g || `Day ${d.n} · ${d.title}`, text: p.t, sub: "" }));
-    if (!part) d.declare.forEach(x => out.push({ type: "declare", label: "Declare out loud", text: x }));
-  });
+// ── Prayer plan: the church days woven into our themed days, fully editable and saved ──
+function piecePoints(piece) {
+  const d = CHURCH_DAYS.find(x => x.id === piece.id); if (!d || d.missing || piece.only) return [];
+  return d.points.map((p, i) => ({ ...p, key: `${d.id}:${i}`, d })).filter(p => !piece.part || (p.g && piece.part.toLowerCase().includes(p.g.toLowerCase())));
+}
+function seedSession(ss) {
+  const pts = [], decl = [];
+  ss.pieces.forEach(pc => { const d = CHURCH_DAYS.find(x => x.id === pc.id); if (!d || d.missing) return;
+    piecePoints(pc).forEach(p => pts.push({ k: p.key, t: p.t, g: p.g, s: d.title }));
+    if (pc.only || !pc.part || pc.decl) decl.push(...d.declare); });
+  return { title: ss.title, focus: ss.focus, scripture: [...(ss.scripture || [])], pts, decl };
+}
+const seedPrayer = () => Object.fromEntries(Object.entries(SESSIONS).map(([k, v]) => [k, { am: v.am ? seedSession(v.am) : null, pm: v.pm ? seedSession(v.pm) : null }]));
+function usePrayerPlan() {
+  const [saved, setSaved, st] = useKV("us_prayer_plan", null);
+  const plan = useMemo(() => saved || seedPrayer(), [saved]);
+  const edit = useCallback(fn => setSaved(prev => { const n = JSON.parse(JSON.stringify(prev || seedPrayer())); fn(n); return n; }), [setSaved]);
+  return [plan, edit, st, setSaved];
+}
+// Build the slides for one session: title, Bible readings, prayer points, then declarations.
+function sessionSlides(ss, theme, when) {
+  const out = [{ type: "title", kicker: `${when.toUpperCase()} · ${theme.toUpperCase()}`, text: ss.title, sub: ss.focus }];
+  (ss.scripture || []).forEach(r => out.push({ type: "scripture", passage: r, label: "Read together" }));
+  if (ss.pts.length) out.push({ type: "title", kicker: theme.toUpperCase(), text: "Let us pray", sub: ss.focus });
+  ss.pts.forEach(p => out.push({ type: "point", key: p.k, label: p.g || p.s || theme, text: p.t, sub: "" }));
+  if (ss.decl.length) out.push({ type: "title", kicker: theme.toUpperCase(), text: "Declare out loud", sub: "Say these together, with faith." }, ...ss.decl.map(x => ({ type: "declare", label: "Declare out loud", text: x })));
   out.push({ type: "end", text: "In Jesus' name" });
   return out;
 }
+// Text box that saves when you click away (so we do not save on every keystroke).
+function Draft({ value, onCommit, area, style, placeholder }) {
+  const [v, setV] = useState(value); const [prev, setPrev] = useState(value);
+  if (value !== prev) { setPrev(value); setV(value); }
+  const P = area ? "textarea" : "input";
+  return <P style={style} value={v} placeholder={placeholder} onChange={e => setV(e.target.value)} onBlur={() => { if (v !== value) onCommit(v); }} />;
+}
+const WHEN = { am: "morning", pm: "night" };
 
-// ── PRAYER 2027 ─────────────────────────────────────────────────────────────
 function ChurchPrayers({ T, ui }) {
   const [prayed, setPrayed, st] = useKV("us_church_prayed", {});
+  const [plan, edit, st2, setSaved] = usePrayerPlan();
   const [open, setOpen] = useState(null);
+  const [lib, setLib] = useState(false);
+  const [custom, setCustom] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [show, setShow] = useState(null); // {title, slides}
-  const byId = Object.fromEntries(CHURCH_DAYS.map(d => [d.id, d]));
-  const todayKey = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][new Date().getDay()];
-  const tm = WEEK_MAP[todayKey] || {};
-  const start = (title, spec) => setShow({ title, slides: churchSlides(spec) });
-  const markSeen = useCallback(k => setPrayed(p => p[k] ? p : { ...p, [k]: true }), [setPrayed]);
-  const total = CHURCH_DAYS.reduce((n, d) => n + d.points.length, 0);
-  const got = Object.values(prayed).filter(Boolean).length;
+  const [newPt, setNewPt] = useState({});
+  const pdrag = useRef(null);
+  const slots = DAYS.flatMap(d => ["am", "pm"].filter(w => plan[d.key]?.[w]).map(w => ({ d: d.key, w, name: `${d.name} ${WHEN[w]}` })));
+  const allPts = slots.flatMap(x => plan[x.d][x.w].pts);
+  const total = allPts.length, got = allPts.filter(p => prayed[p.k]).length;
   const tog = k => setPrayed(p => ({ ...p, [k]: !p[k] }));
-  const label = x => !x ? "" : x.text ? x.text : `Day ${byId[x.id].n}: ${byId[x.id].title}${x.part ? " (" + x.part + ")" : ""}`;
+  const todayKey = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][new Date().getDay()];
+  const start = (ss, theme, when) => setShow({ title: `${when}: ${ss.title}`, slides: sessionSlides(ss, theme, when) });
+  const markSeen = useCallback(k => setPrayed(p => p[k] ? p : { ...p, [k]: true }), [setPrayed]);
   const count = d => d.points.filter((_, i) => prayed[`${d.id}:${i}`]).length;
-  return <div style={ui.card}>
-    <Banner state={st} T={T} />
-    <div style={ui.h}>Church prayers for 2027 (12 days)</div>
-    <div style={ui.sub}>The main prayer points from our church's 12 days of prayer, kept in our own words, aimed at our lives, family, children and future. Tick each point as you pray it. {got} of {total} prayed.</div>
-    <Bar pct={total ? (got / total) * 100 : 0} color="#7c5cbf" T={T} />
-    <label style={ui.lbl}>Slideshow for the TV</label>
-    <div style={ui.sub}>Big text, one prayer point at a time. Open this page on the TV (or cast it), press Start, then use the arrow keys, Enter, or tap. Points are ticked as you move past them.</div>
-    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
-      {tm.am?.id && <button style={ui.btn("#7c5cbf")} onClick={() => start("Morning prayer", [tm.am])}>▶ This morning: {label(tm.am)}</button>}
-      {tm.pm?.id && <button style={ui.btn("#7c5cbf")} onClick={() => start("Night prayer", [tm.pm])}>▶ Tonight: {label(tm.pm)}</button>}
-      <button style={ui.btn("#7c5cbf", true)} onClick={() => start("All 12 days", CHURCH_DAYS.map(d => ({ id: d.id })))}>▶ All 12 days</button>
-    </div>
-    <label style={ui.lbl}>This week: which day to pray</label>
-    {DAYS.map(d => { const m = WEEK_MAP[d.key]; if (!m) return null; return <div key={d.key} style={{ display: "flex", gap: 8, padding: "6px 0", borderTop: `1px solid ${T.border}`, fontSize: 13, color: T.text }}>
-      <b style={{ flex: "0 0 52px" }}>{d.name} {d.date.replace("Dec ", "")}</b>
-      <div style={{ flex: 1 }}>
-        {m.am && <div><span style={{ color: T.textSub }}>5 AM </span>{m.am.id ? <a style={{ color: T.accent, cursor: "pointer" }} onClick={() => setOpen(m.am.id)}>{label(m.am)}</a> : label(m.am)}</div>}
-        {m.pm && <div><span style={{ color: T.textSub }}>10:30 PM </span>{m.pm.id ? <a style={{ color: T.accent, cursor: "pointer" }} onClick={() => setOpen(m.pm.id)}>{label(m.pm)}</a> : label(m.pm)}</div>}
-      </div></div>; })}
-    <label style={ui.lbl}>All 12 days</label>
-    {CHURCH_DAYS.map(d => <div key={d.id} style={{ borderTop: `1px solid ${T.border}` }}>
-      <button onClick={() => setOpen(open === d.id ? null : d.id)} style={{ width: "100%", textAlign: "left", background: "none", border: "none", padding: "10px 0", cursor: "pointer", fontFamily: "'DM Sans',sans-serif", color: T.text, display: "flex", justifyContent: "space-between", gap: 8 }}>
-        <span><b>Day {d.n} · {d.month}</b><br /><span style={{ fontSize: 13 }}>{d.title}</span></span>
-        <span style={{ fontSize: 12, color: T.textSub, whiteSpace: "nowrap" }}>{!d.missing && <span onClick={e => { e.stopPropagation(); start(`Day ${d.n}`, [{ id: d.id }]); }} style={{ color: "#7c5cbf", fontWeight: 700, marginRight: 8 }}>▶ Slideshow</span>}{d.missing ? "not added" : `${count(d)}/${d.points.length}`} {open === d.id ? "▲" : "▼"}</span></button>
-      {open === d.id && <div style={{ paddingBottom: 12 }}>
-        {d.missing && <div style={ui.sub}>The Day 4 (April) document wasn't added yet. Send it and its prayer points will go here.</div>}
-        {d.refs && <div style={{ ...ui.sub, marginBottom: 6 }}>{d.refs}</div>}
-        {d.points.map((p, i) => { const k = `${d.id}:${i}`, on = !!prayed[k];
-          return <div key={i}>
-            {p.g && (i === 0 || d.points[i - 1].g !== p.g) && <div style={{ ...ui.lbl, color: "#7c5cbf" }}>{p.g}</div>}
-            <div onClick={() => tog(k)} style={{ display: "flex", gap: 10, padding: "6px 0", cursor: "pointer", alignItems: "flex-start" }}>
-              <div style={{ flex: "0 0 20px", height: 20, borderRadius: 6, border: "2px solid #7c5cbf", background: on ? "#7c5cbf" : "transparent", color: "#fff", fontSize: 12, textAlign: "center", lineHeight: "16px" }}>{on ? "✓" : ""}</div>
-              <div style={{ fontSize: 14, color: T.text, lineHeight: 1.45, textDecoration: on ? "line-through" : "none", opacity: on ? .6 : 1 }}>{p.t}</div></div></div>; })}
-        {d.declare.length > 0 && <div style={{ marginTop: 8, padding: 10, borderRadius: 10, background: T.inputBg }}>
-          <div style={{ ...ui.lbl, marginTop: 0 }}>Declare out loud</div>
-          {d.declare.map((x, i) => <div key={i} style={{ fontSize: 14, color: T.text, fontStyle: "italic", padding: "2px 0" }}>"{x}"</div>)}</div>}
+  const patch = (d, w, o) => edit(n => { Object.assign(n[d][w], o); });
+  const movePt = (from, to) => edit(n => {
+    const [pt] = n[from.d][from.w].pts.splice(from.i, 1); const arr = n[to.d][to.w].pts;
+    let ti = to.i == null ? arr.length : to.i; if (from.d === to.d && from.w === to.w && from.i < ti) ti--; arr.splice(Math.max(0, ti), 0, pt); });
+  const addPt = (d, w) => { const t = (newPt[`${d}${w}`] || "").trim(); if (!t) return; edit(n => { n[d][w].pts.push({ k: "c:" + uid(), t, g: "", s: "" }); }); setNewPt(x => ({ ...x, [`${d}${w}`]: "" })); };
+  const refs = ss => ss.scripture.map(r => <a key={r} href={bibleLink(r)} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} style={{ color: T.accent, marginRight: 8, whiteSpace: "nowrap" }}>{r}</a>);
+
+  const sessRow = (d, w, theme, dn) => { const ss = plan[d]?.[w]; if (!ss) return null; const c = ss.pts.filter(p => prayed[p.k]).length;
+    return <div key={w}>
+      <div style={{ display: "flex", gap: 10, alignItems: "center", padding: "6px 0" }}>
+        <span style={{ flex: "0 0 62px", fontSize: 12, color: T.textSub }}>{w === "am" ? "5 AM" : "10:30 PM"}</span>
+        <div style={{ flex: 1, fontSize: 14, color: T.text }}><b>{ss.title}</b><div style={{ fontSize: 12, color: T.textSub }}>{ss.focus}</div>
+          {ss.scripture.length > 0 && <div style={{ fontSize: 12, marginTop: 2 }}>📖 {refs(ss)}</div>}</div>
+        <span style={{ fontSize: 12, color: T.textSub, whiteSpace: "nowrap" }}>{ss.pts.length ? `${c}/${ss.pts.length}` : ""}</span>
+        <button style={{ ...ui.btn("#7c5cbf"), padding: "5px 10px", fontSize: 12 }} onClick={() => start(ss, theme, `${dn} ${WHEN[w]}`)}>▶ Slideshow</button></div>
+      {custom && <div style={{ background: T.inputBg, borderRadius: 12, padding: 10, margin: "4px 0 10px" }}>
+        <label style={{ ...ui.lbl, marginTop: 0 }}>Session title</label><Draft style={ui.inp} value={ss.title} onCommit={v => patch(d, w, { title: v })} />
+        <label style={ui.lbl}>Focus</label><Draft style={ui.inp} value={ss.focus} onCommit={v => patch(d, w, { focus: v })} />
+        <label style={ui.lbl}>Bible readings (separate with commas, e.g. Psalm 23, John 3:16-17)</label>
+        <Draft style={ui.inp} value={ss.scripture.join(", ")} onCommit={v => patch(d, w, { scripture: v.split(",").map(x => x.trim()).filter(Boolean) })} />
+        <label style={ui.lbl}>Prayer points ({ss.pts.length}): drag to reorder or to another session</label>
+        <div onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (pdrag.current) { movePt(pdrag.current, { d, w, i: null }); pdrag.current = null; } }}
+          style={{ minHeight: 20, borderRadius: 8, border: `1px dashed ${T.border}`, padding: 4 }}>
+          {ss.pts.length === 0 && <div style={{ ...ui.sub, padding: 6 }}>No points. Drop one here or add below.</div>}
+          {ss.pts.map((p, i) => <div key={p.k} draggable onDragStart={e => { pdrag.current = { d, w, i }; try { e.dataTransfer.setData("text/plain", p.k); e.dataTransfer.effectAllowed = "move"; } catch { /* ignore */ } }}
+            onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); e.stopPropagation(); if (pdrag.current) { movePt(pdrag.current, { d, w, i }); pdrag.current = null; } }}
+            style={{ display: "flex", gap: 6, alignItems: "center", padding: "3px 0" }}>
+            <span title="Drag" style={{ cursor: "grab", color: T.textSub, fontSize: 16 }}>⠿</span>
+            <Draft style={{ ...ui.inp, flex: 1, minWidth: 0 }} value={p.t} onCommit={v => edit(n => { n[d][w].pts[i].t = v; })} />
+            <button aria-label="Move up" disabled={i === 0} onClick={() => movePt({ d, w, i }, { d, w, i: i - 1 })} style={{ background: "none", border: "none", cursor: "pointer", color: T.textSub }}>▲</button>
+            <button aria-label="Move down" disabled={i === ss.pts.length - 1} onClick={() => movePt({ d, w, i }, { d, w, i: i + 2 })} style={{ background: "none", border: "none", cursor: "pointer", color: T.textSub }}>▼</button>
+            <select aria-label="Move to session" value="" onChange={e => { const [d2, w2] = e.target.value.split("|"); if (d2) movePt({ d, w, i }, { d: d2, w: w2, i: null }); }} style={{ ...ui.inp, width: 84, padding: "4px 2px", fontSize: 11 }}>
+              <option value="">Move to…</option>{slots.filter(x => !(x.d === d && x.w === w)).map(x => <option key={x.d + x.w} value={`${x.d}|${x.w}`}>{x.name}</option>)}</select>
+            <button aria-label="Delete point" onClick={() => edit(n => { n[d][w].pts.splice(i, 1); })} style={{ background: "none", border: "none", cursor: "pointer", color: "#d6457a" }}>✕</button></div>)}
+        </div>
+        <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+          <input style={{ ...ui.inp, flex: 1 }} value={newPt[`${d}${w}`] || ""} onChange={e => setNewPt(x => ({ ...x, [`${d}${w}`]: e.target.value }))} onKeyDown={e => { if (e.key === "Enter") addPt(d, w); }} placeholder="Add our own prayer point" />
+          <button style={ui.btn()} onClick={() => addPt(d, w)}>Add</button></div>
+        <label style={ui.lbl}>Declarations, one per line</label>
+        <Draft area style={{ ...ui.inp, minHeight: 70 }} value={ss.decl.join("\n")} onCommit={v => patch(d, w, { decl: v.split("\n").map(x => x.trim()).filter(Boolean) })} />
       </div>}
-    </div>)}
+    </div>; };
+
+  return <div style={ui.card}>
+    <Banner state={[st, st2].includes("offline") ? "offline" : [st, st2].every(x => x === "ready") ? "ready" : "loading"} T={T} />
+    <div style={ui.h}>Our week of prayer, built from the church's 12 days</div>
+    <div style={ui.sub}>The 12 days of prayer are woven into our five themed days. Each session has Bible readings to read together, then the prayer points. Press ▶ Slideshow on the TV, then use arrow keys, Enter or tap. Points are ticked as you move past them. {got} of {total} prayed.</div>
+    <Bar pct={total ? (got / total) * 100 : 0} color="#7c5cbf" T={T} />
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "10px 0" }}>
+      <button style={ui.btn("#7c5cbf", !custom)} onClick={() => setCustom(!custom)}>{custom ? "✓ Done customizing" : "✎ Customize prayers"}</button>
+      {custom && (confirmReset ? <><button style={ui.btn("#d6457a")} onClick={() => { setSaved(null); setConfirmReset(false); }}>Yes, reset all prayers</button><button style={ui.btn(T.accent, true)} onClick={() => setConfirmReset(false)}>No</button></>
+        : <button style={ui.btn(T.accent, true)} onClick={() => setConfirmReset(true)}>Reset to the original</button>)}</div>
+    {custom && <div style={ui.sub}>Edit any title, reading, point or declaration, then click away to save. Drag the ⠿ handle to reorder, or to another session, or use ▲ ▼ and Move to… on a phone.</div>}
+    {!custom && SESSIONS[todayKey] && <div style={{ margin: "4px 0", padding: 10, borderRadius: 10, background: T.inputBg }}>
+      <div style={{ ...ui.lbl, marginTop: 0 }}>Today · {SESSIONS[todayKey].theme}</div>
+      {sessRow(todayKey, "am", SESSIONS[todayKey].theme, "Today")}{sessRow(todayKey, "pm", SESSIONS[todayKey].theme, "Today")}</div>}
+    {DAYS.map(d => { const m = SESSIONS[d.key]; if (!m) return null; return <div key={d.key} style={{ borderTop: `1px solid ${T.border}`, padding: "8px 0 2px" }}>
+      <div style={{ fontSize: 13, color: T.text }}><b>{d.name} {d.date.replace("Dec ", "")}</b> <span style={{ color: T.textSub }}>· {m.theme}</span></div>
+      {sessRow(d.key, "am", m.theme, d.name)}{sessRow(d.key, "pm", m.theme, d.name)}</div>; })}
+    <div style={{ borderTop: `1px solid ${T.border}`, marginTop: 8, paddingTop: 8 }}>
+      <button onClick={() => setLib(!lib)} style={{ background: "none", border: "none", cursor: "pointer", color: T.accent, fontFamily: "'DM Sans',sans-serif", fontSize: 13, padding: 0 }}>{lib ? "▲" : "▼"} Full reading library: the original 12 church days with scriptures</button>
+      {lib && CHURCH_DAYS.map(d => <div key={d.id} style={{ borderTop: `1px solid ${T.border}`, marginTop: 8 }}>
+        <button onClick={() => setOpen(open === d.id ? null : d.id)} style={{ width: "100%", textAlign: "left", background: "none", border: "none", padding: "10px 0", cursor: "pointer", fontFamily: "'DM Sans',sans-serif", color: T.text, display: "flex", justifyContent: "space-between", gap: 8 }}>
+          <span><b>Church Day {d.n} · {d.month}</b><br /><span style={{ fontSize: 13 }}>{d.title}</span></span>
+          <span style={{ fontSize: 12, color: T.textSub, whiteSpace: "nowrap" }}>{d.missing ? "not added" : `${count(d)}/${d.points.length}`} {open === d.id ? "▲" : "▼"}</span></button>
+        {open === d.id && <div style={{ paddingBottom: 12 }}>
+          {d.missing && <div style={ui.sub}>The Day 4 (April) document wasn't added yet. Send it and its prayer points will go here.</div>}
+          {d.refs && <div style={{ ...ui.sub, marginBottom: 6 }}>{d.refs.split(",").map(r => r.trim()).map(r => <a key={r} href={bibleLink(r)} target="_blank" rel="noreferrer" style={{ color: T.accent, marginRight: 8 }}>{r}</a>)}</div>}
+          {d.points.map((p, i) => { const k = `${d.id}:${i}`, on = !!prayed[k];
+            return <div key={i}>
+              {p.g && (i === 0 || d.points[i - 1].g !== p.g) && <div style={{ ...ui.lbl, color: "#7c5cbf" }}>{p.g}</div>}
+              <div onClick={() => tog(k)} style={{ display: "flex", gap: 10, padding: "6px 0", cursor: "pointer", alignItems: "flex-start" }}>
+                <div style={{ flex: "0 0 20px", height: 20, borderRadius: 6, border: "2px solid #7c5cbf", background: on ? "#7c5cbf" : "transparent", color: "#fff", fontSize: 12, textAlign: "center", lineHeight: "16px" }}>{on ? "✓" : ""}</div>
+                <div style={{ fontSize: 14, color: T.text, lineHeight: 1.45, textDecoration: on ? "line-through" : "none", opacity: on ? .6 : 1 }}>{p.t}</div></div></div>; })}
+        </div>}
+      </div>)}
+    </div>
     {show && <Slideshow title={show.title} slides={show.slides} onSeen={markSeen} onClose={() => setShow(null)} />}
   </div>;
 }
@@ -684,9 +838,10 @@ function StatsTab({ T, ui, names }) {
   const [yB, , s7] = useKV("us_becoming_B", null);
   const [mem, , s8] = useKV("us_memories", []);
   const [cp, , s9] = useKV("us_church_prayed", {});
+  const [plan] = usePlan();
   const states = [s1, s2, s3, s4, s5, s6, s7, s8, s9];
   const hrs = { prayer: [0, 0], plan: [0, 0], work: [0, 0], outing: [0, 0] };
-  DAYS.forEach(d => d.events.forEach((e, i) => { const h = tmh(e.e) - tmh(e.s); if (hrs[e.c]) { hrs[e.c][1] += h; if (done[`e:${d.key}:${i}`]) hrs[e.c][0] += h; } }));
+  plan.forEach(d => d.events.forEach(e => { const h = tmh(e.e) - tmh(e.s); if (hrs[e.c]) { hrs[e.c][1] += h; if (done[`e:${e.id}`]) hrs[e.c][0] += h; } }));
   const earned = Object.values(income).reduce((n, v) => n + (Number(v) || 0), 0);
   const gAvg = goals.length ? Math.round(goals.reduce((n, g) => n + (g.done ? 100 : g.progress), 0) / goals.length) : 0;
   const ans = prayers.filter(p => p.answered).length;
