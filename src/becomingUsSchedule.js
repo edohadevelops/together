@@ -1,5 +1,6 @@
 // Edit this file to change the schedule. Times are 24h "HH:MM".
 // Categories: prayer, plan, work, outing, meal, rest, travel, church, wind
+// An event with `o: [...]` is an OPEN slot: pick one of the options in the app.
 export const CATEGORIES = {
   prayer: { label: "Prayer", color: "#7c5cbf" },
   plan:   { label: "Planning", color: "#2f6fdb" },
@@ -13,105 +14,90 @@ export const CATEGORIES = {
 };
 
 export const TBD = {
-  highwayPatrol: "Highway Patrol time TBD (placeholder 9:00-12:30)",
+  jeffersonCity: "Jefferson City: check license office hours; the Springfield office may do it",
   satSunHours: "Sat/Sun delivery hours are placeholders",
   church: "Church time is a placeholder"
 };
 
-function rhythm(prayerFocus) {
-  return [
-    { s: "06:30", e: "07:00", t: "Wake up", c: "rest" },
-    { s: "07:00", e: "09:00", t: "Prayer together", c: "prayer", n: "20 min worship, 30 min Word, 40 min praying together, 30 min speaking over 2027. Focus: " + prayerFocus },
-    { s: "09:00", e: "10:15", t: "Gym + breakfast", c: "rest" },
-    { s: "10:15", e: "10:30", t: "Shower", c: "rest" }
-  ];
-}
-const wrap = [
-  { s: "17:00", e: "22:00", t: "Deliveries", c: "work", n: "About $125 a night" },
-  { s: "22:00", e: "23:00", t: "Wind down", c: "wind" },
-  { s: "23:00", e: "23:59", t: "Bed", c: "wind" }
+// Daily delivery targets (morning work + evening deliveries together).
+export const WEEK_GOAL = 1200;
+
+const morning = (pnote) => [
+  { s: "05:00", e: "06:00", t: "Morning prayer together", c: "prayer", n: pnote },
+  { s: "06:00", e: "10:00", t: "Morning work", c: "work", n: "Counts toward the daily delivery goal." },
+  { s: "10:00", e: "10:30", t: "Breakfast + reset", c: "rest" }
 ];
+const night = (pnote) => [
+  { s: "22:00", e: "22:30", t: "Shower + reset", c: "rest" },
+  { s: "22:30", e: "23:30", t: "Night prayer", c: "prayer", n: pnote },
+  { s: "23:30", e: "23:59", t: "Bed", c: "wind", n: "Up again at 5:00." }
+];
+const eveDeliveries = { s: "17:00", e: "22:00", t: "Evening deliveries", c: "work", n: "Goal $150 a day with the morning block." };
 
 export const DAYS = [
-  { key: "mon", name: "Mon", date: "Dec 14", theme: "Becoming You",
+  { key: "mon", name: "Mon", date: "Dec 14", theme: "Thanksgiving + self-examination", goal: 150,
     events: [
-      { s: "06:30", e: "07:00", t: "Wake up", c: "rest" },
-      { s: "07:00", e: "09:00", t: "Prayer: thanksgiving for 2026", c: "prayer", n: "20 min worship, 30 min Word, 40 min praying together, 30 min speaking over 2027." },
-      { s: "09:00", e: "12:30", t: "Highway Patrol + breakfast", c: "travel", n: "Time TBD. Placeholder block." },
-      { s: "12:30", e: "13:00", t: "Lunch", c: "meal" },
-      { s: "13:00", e: "14:00", t: "Becoming You (individual)", c: "plan", n: "Rate 7 areas 1-10, 'I am' statements, habits to start/stop." },
-      { s: "14:00", e: "14:45", t: "Share + pray", c: "plan" },
-      { s: "14:45", e: "15:30", t: "Pick 1 flaw + 1 sin pattern", c: "plan", n: "Trigger, cost, replacement habit, scripture, accountability." },
-      { s: "15:30", e: "16:00", t: "Weekly structure notes", c: "plan" },
-      { s: "16:00", e: "16:45", t: "Swim + sauna", c: "outing", n: "Foster Recreation Center (check hours). Backup: YMCA." },
-      { s: "16:45", e: "17:00", t: "Head out", c: "travel" },
-      ...wrap ] },
-  { key: "tue", name: "Tue", date: "Dec 15", theme: "Vision 2027",
+      ...morning("Day 1: Thanksgiving and Sounds of Celebration. Thank God for 2026, one thing each in turn."),
+      { s: "10:30", e: "13:00", t: "Drive to Jefferson City", c: "travel", n: "About 2.5 hours (estimate). Bring inspection papers, title, insurance, Form 108. If your title is a regular one, a Springfield license office may handle it instead." },
+      { s: "13:00", e: "14:30", t: "Register the vehicle", c: "travel", n: "Check license office hours before you leave." },
+      { s: "14:30", e: "16:30", t: "Individual time: self-examination (2 hrs)", c: "plan", o: ["In Jefferson City by the river or Capitol grounds", "At home before the drive", "Tonight at home"], n: "No phones. Rate 7 areas 1-10, 'I am' statements, habits to start and stop." },
+      { s: "16:30", e: "19:00", t: "Drive home", c: "travel" },
+      { s: "19:00", e: "20:00", t: "Dinner", c: "meal" },
+      { s: "20:00", e: "21:30", t: "Share + pick 1 flaw and 1 sin pattern", c: "plan", n: "Listen without interrupting, then pray over each other." },
+      { s: "21:30", e: "22:30", t: "Free hour", c: "outing", o: ["Home Christmas movie", "Short delivery shift", "Early night"] },
+      { s: "22:30", e: "23:30", t: "Night prayer", c: "prayer", n: "Day 7: Fruitful Bough. Confession, forgiveness, character and fruit of the Spirit." },
+      { s: "23:30", e: "23:59", t: "Bed", c: "wind" } ] },
+  { key: "tue", name: "Tue", date: "Dec 15", theme: "Water + Vision 2027", goal: 150,
     events: [
-      ...rhythm("confession, accountability, purpose"),
-      { s: "10:30", e: "11:15", t: "Vision 2027 (individual)", c: "plan", n: "School, work, income." },
-      { s: "11:15", e: "12:30", t: "Combine + set targets", c: "plan" },
-      { s: "12:30", e: "12:45", t: "Break", c: "rest" },
-      { s: "12:45", e: "13:30", t: "First actions with dates", c: "plan" },
-      { s: "13:45", e: "16:30", t: "Wonders of Wildlife Aquarium", c: "outing", n: "500 W Sunshine St. Sea of Lights. Open 9-7, free parking." },
-      { s: "16:30", e: "17:00", t: "Home", c: "travel" },
-      ...wrap,
-      { s: "22:15", e: "22:50", t: "Optional: Festival of Lights", c: "outing", n: "Downtown, free, until 11 PM." } ] },
-  { key: "wed", name: "Wed", date: "Dec 16", theme: "Savings + Wedding plan",
+      ...morning("Day 6: I Am the Healed of the Lord. Water theme: cleansing and renewal (Ezekiel 36:25-26, John 7:37-38). Pray for health, body and mind, and for our family's health."),
+      { s: "10:30", e: "12:30", t: "Vision 2027: school, work, income", c: "plan", n: "Individual first, then combine." },
+      { s: "12:30", e: "13:30", t: "Set targets + first actions with dates", c: "plan" },
+      { s: "13:30", e: "14:30", t: "Lunch", c: "meal" },
+      { s: "14:30", e: "17:00", t: "Water outing", c: "outing", o: ["Wonders of Wildlife Aquarium (open 9 to 7)", "Swim + sauna at the rec center or YMCA", "Lakeside walk and prayer"], n: "Confirm hours before you go." },
+      eveDeliveries,
+      ...night("Day 11: God Has Made Me to Laugh. Joy, peace, secret tears turned to celebration.") ] },
+  { key: "wed", name: "Wed", date: "Dec 16", theme: "Fire + Savings and wedding plan", goal: 150,
     events: [
-      ...rhythm("provision, savings, wedding timeline"),
+      ...morning("Day 2: Soaring on Eagle's Wings. Fire theme: fresh fire of the Holy Ghost, refining and purpose (Malachi 3:2-3, Acts 2)."),
       { s: "10:30", e: "11:30", t: "Savings goal", c: "plan" },
       { s: "11:30", e: "12:30", t: "Court wedding: target window", c: "plan" },
       { s: "12:30", e: "13:30", t: "Court wedding checklist", c: "plan", n: "Immigration check first, license, officiant, 2 witnesses." },
-      { s: "13:45", e: "15:15", t: "Lunch: Vantage Rooftop", c: "meal", n: "260 E McDaniel St. Confirm lunch hours." },
-      { s: "15:15", e: "15:30", t: "Drive", c: "travel" },
-      { s: "15:30", e: "16:45", t: "Bowling + arcade", c: "outing", n: "Andy B's, 1127 E Battlefield Rd, 417-883-1234." },
-      { s: "16:45", e: "17:00", t: "Head out", c: "travel" },
-      ...wrap ] },
-  { key: "thu", name: "Thu", date: "Dec 17", theme: "Vision boards + declarations",
+      { s: "13:30", e: "14:30", t: "Lunch", c: "meal" },
+      { s: "14:30", e: "17:30", t: "Free or catch-up time", c: "rest", o: ["Bowling + arcade (Andy B's)", "Gym + swim + sauna", "Rest and prep"] },
+      { s: "17:30", e: "21:30", t: "Fire evening (skip deliveries tonight)", c: "outing", o: ["Downtown Festival of Lights + free ice skating", "Fire pit with s'mores and hot chocolate", "Silver Dollar City Old Time Christmas lights (Branson)", "Candlelit dinner out"], n: "Optional: write what you are releasing on paper and burn it safely." },
+      { s: "21:30", e: "22:30", t: "Reset", c: "rest" },
+      { s: "22:30", e: "23:30", t: "Night prayer", c: "prayer", n: "Day 10: From the Womb to the Hoary Head. Protection, long life, our family preserved." },
+      { s: "23:30", e: "23:59", t: "Bed", c: "wind", n: "Up again at 5:00." } ] },
+  { key: "thu", name: "Thu", date: "Dec 17", theme: "Nature + Vision boards + declarations", goal: 150,
     events: [
-      ...rhythm("marriage, covenant, declarations"),
+      ...morning("Day 5 (first half): My Generation Shall Flourish. Our home, our generations, family cycles broken. Nature theme: rooted (Psalm 1:3, Jeremiah 17:7-8)."),
       { s: "10:30", e: "12:30", t: "Vision boards", c: "plan" },
       { s: "12:30", e: "13:30", t: "Declarations + weekly structure", c: "plan", n: "Planning is done after this." },
-      { s: "13:30", e: "14:00", t: "Drive to Ozark", c: "travel" },
-      { s: "14:00", e: "15:20", t: "Lunch: The Garrison", c: "meal", n: "802 Finley Farms Ln, Ozark. Confirm lunch." },
-      { s: "15:20", e: "15:50", t: "Drive downtown", c: "travel" },
-      { s: "15:50", e: "16:45", t: "Sunset at Eyrie Rooftop", c: "outing", n: "430 South Ave. Sunset about 4:50. Read declarations aloud." },
-      { s: "16:45", e: "17:00", t: "Head out", c: "travel" },
-      ...wrap,
-      { s: "22:15", e: "22:50", t: "Optional: lights + ice skating", c: "outing" } ] },
-  { key: "fri", name: "Fri", date: "Dec 18", theme: "Branson luxury day",
+      { s: "13:30", e: "14:00", t: "Quick lunch", c: "meal" },
+      { s: "14:00", e: "17:30", t: "Nature outing + prayer walk", c: "outing", o: ["Bennett Spring State Park (about 1 hr)", "Ha Ha Tonka State Park bluffs (about 1.5 hr)", "Roaring River State Park (about 1.25 hr)", "Springfield Conservation Nature Center (local)"], n: "Time it for sunset. Read your 2027 declarations out loud outside." },
+      { s: "18:30", e: "22:00", t: "Evening deliveries (shorter)", c: "work", n: "Goal $150 a day with the morning block." },
+      ...night("Day 8: Basking in Grace upon Grace. Grace for the next season, relationships, finances and legacy.") ] },
+  { key: "fri", name: "Fri", date: "Dec 18", theme: "Air + Branson day", goal: 0,
     events: [
-      { s: "06:30", e: "07:00", t: "Wake up", c: "rest" },
-      { s: "07:00", e: "09:00", t: "Prayer: joy + rest", c: "prayer" },
-      { s: "09:00", e: "10:00", t: "Gym + breakfast", c: "rest" },
-      { s: "10:00", e: "10:30", t: "Pack", c: "rest" },
-      { s: "10:30", e: "11:20", t: "Drive to Branson", c: "travel", n: "About 50 min." },
-      { s: "11:30", e: "12:30", t: "Check in at Showboat", c: "travel", n: "4800 Historic Hwy 165. Arrive 1 hr early." },
-      { s: "12:30", e: "14:30", t: "Showboat Christmas lunch cruise", c: "outing", n: "About $69-75 each + tax. Confirm Dec 18 sailing." },
-      { s: "14:30", e: "15:00", t: "Drive to Chateau", c: "travel" },
-      { s: "15:00", e: "16:15", t: "Chateau Grille (lake view)", c: "meal", n: "Reserve via OpenTable." },
-      { s: "16:15", e: "16:45", t: "Drive", c: "travel" },
-      { s: "16:45", e: "17:30", t: "Branson Ferris Wheel at dusk", c: "outing", n: "150 ft, 40 gondolas." },
+      ...morning("Day 12: Divine Emergence. Air theme: breath, Spirit and vision (John 3:8, Habakkuk 2:2). Arise, shine, emerge."),
+      { s: "10:30", e: "11:30", t: "Drive to Branson", c: "travel", n: "About 50 min. Arrive 1 hour before the cruise." },
+      { s: "12:30", e: "14:30", t: "Showboat Christmas lunch cruise", c: "outing", n: "About $69-75 each plus tax. Confirm the Dec 18 sailing." },
+      { s: "15:00", e: "17:30", t: "High-view time (air)", c: "outing", o: ["Top of the Rock lunch or drinks at Big Cedar Lodge", "Branson Ferris Wheel at dusk", "Inspiration Tower (short winter hours)"], n: "Read your declarations out loud from the top." },
       { s: "17:30", e: "18:30", t: "Drive home", c: "travel" },
-      { s: "18:30", e: "19:00", t: "Cozy dinner", c: "meal" },
-      { s: "19:00", e: "22:30", t: "Movie night at home", c: "outing", n: "Home Alone, Elf, The Holiday." },
-      { s: "22:30", e: "23:00", t: "Wind down", c: "wind" },
-      { s: "23:00", e: "23:59", t: "Bed", c: "wind" } ] },
-  { key: "sat", name: "Sat", date: "Dec 19", theme: "Full work day",
+      { s: "19:00", e: "22:00", t: "Cozy dinner + movie night", c: "outing", o: ["Home Alone", "Elf", "The Holiday", "Your own favorite"] },
+      { s: "22:00", e: "22:30", t: "Shower + reset", c: "rest" },
+      { s: "22:30", e: "23:30", t: "Night prayer", c: "prayer", n: "Day 5 (second half): Marriage and our children." },
+      { s: "23:30", e: "23:59", t: "Bed", c: "wind" } ] },
+  { key: "sat", name: "Sat", date: "Dec 19", theme: "Full work day", goal: 300,
     events: [
-      { s: "06:30", e: "07:00", t: "Wake up", c: "rest" },
-      { s: "07:00", e: "09:00", t: "Prayer: health, strength, work", c: "prayer" },
-      { s: "09:00", e: "10:30", t: "Gym + breakfast", c: "rest" },
-      { s: "10:30", e: "14:30", t: "Deliveries", c: "work", n: "Placeholder hours." },
+      { s: "05:00", e: "06:00", t: "Morning prayer together", c: "prayer", n: "Day 9: Faithful Stewards of the Power of God." },
+      { s: "06:00", e: "14:30", t: "Deliveries", c: "work", n: "Placeholder hours." },
       { s: "14:30", e: "16:30", t: "Rest + time together", c: "rest" },
       { s: "16:30", e: "22:00", t: "Deliveries", c: "work", n: "About $300 a day." },
-      { s: "22:00", e: "23:00", t: "Wind down", c: "wind" },
-      { s: "23:00", e: "23:59", t: "Bed", c: "wind" } ] },
-  { key: "sun", name: "Sun", date: "Dec 20", theme: "Dedicate the year",
+      ...night("Day 3: I Am a Carrier of Divine Solutions.") ] },
+  { key: "sun", name: "Sun", date: "Dec 20", theme: "Dedicate the year", goal: 300,
     events: [
-      { s: "06:00", e: "06:30", t: "Wake up", c: "rest" },
-      { s: "06:30", e: "08:30", t: "Prayer: dedicate 2027", c: "prayer" },
+      { s: "05:00", e: "06:00", t: "Morning prayer together", c: "prayer", n: "Declarations from all 12 days, dedicating 2027." },
       { s: "09:00", e: "11:30", t: "Church", c: "church", n: "Placeholder time." },
       { s: "11:30", e: "12:30", t: "Lunch", c: "meal" },
       { s: "12:30", e: "15:00", t: "Deliveries", c: "work" },
@@ -121,41 +107,48 @@ export const DAYS = [
       { s: "23:00", e: "23:59", t: "Bed", c: "wind" } ] }
 ];
 
-// ---- Simple table view (Mon-Fri). span = number of 2-hour columns. ----
-export const TABLE_COLS = ["7–9","9–11","11–1","1–3","3–5","5–7","7–9","9–11"];
+// ---- Simple table view (Mon-Fri). One column per block of the day. ----
+export const TABLE_COLS = ["5–6 AM", "6–10 AM", "10:30–1:30", "1:30–5 PM", "5–10 PM", "10:30–11:30 PM"];
+const pr = { i: "🙏", t: "Prayer", c: "prayer" };
+const wk = { i: "💼", t: "Morning work", c: "work" };
+const ev = { i: "🛵", t: "Evening deliveries", s: "goal $150 a day", c: "work" };
+const np = (s) => ({ i: "🌙", t: "Night prayer", s, c: "prayer" });
 export const TABLE = [
-  { day:"Mon", date:"14", cells:[
-    {i:"🙏",t:"Prayer",c:"prayer"},
-    {i:"🚔",t:"Highway Patrol + lunch",s:"time TBD",c:"travel",span:2},
-    {i:"🧠",t:"Becoming You",s:"solo, then share + pray",c:"plan"},
-    {i:"🔍",t:"Pick 1 flaw + 1 sin",s:"then 🏊 swim + sauna at 4",c:"plan"},
-    {i:"🛵",t:"Deliveries 5–10",s:"wind down, bed 11",c:"work",span:3}]},
-  { day:"Tue", date:"15", cells:[
-    {i:"🙏",t:"Prayer",c:"prayer"},
-    {i:"💪",t:"Gym + breakfast",c:"rest"},
-    {i:"🎯",t:"Vision 2027",s:"school, work, income",c:"plan"},
-    {i:"🐠",t:"Aquarium + lights",s:"Wonders of Wildlife, 1:45 to 4:30",c:"outing",span:2},
-    {i:"🛵",t:"Deliveries 5–10",s:"wind down, bed 11",c:"work",span:3}]},
-  { day:"Wed", date:"16", cells:[
-    {i:"🙏",t:"Prayer",c:"prayer"},
-    {i:"💪",t:"Gym + breakfast",c:"rest"},
-    {i:"💰",t:"Savings + court wedding plan",c:"plan"},
-    {i:"🍽️",t:"Lunch with a view",s:"Vantage Rooftop",c:"meal"},
-    {i:"🎳",t:"Bowling + arcade",s:"Andy B's",c:"outing"},
-    {i:"🛵",t:"Deliveries 5–10",s:"wind down, bed 11",c:"work",span:3}]},
-  { day:"Thu", date:"17", cells:[
-    {i:"🙏",t:"Prayer",c:"prayer"},
-    {i:"💪",t:"Gym + breakfast",c:"rest"},
-    {i:"🖼️",t:"Vision boards + declarations",s:"planning DONE ✅",c:"plan"},
-    {i:"🍽️",t:"Lunch in Ozark",s:"The Garrison",c:"meal"},
-    {i:"🌅",t:"Sunset on a rooftop",s:"Eyrie, read declarations aloud",c:"outing"},
-    {i:"🛵",t:"Deliveries 5–10",s:"wind down, bed 11",c:"work",span:3}]},
-  { day:"Fri", date:"18", cells:[
-    {i:"🙏",t:"Prayer",c:"prayer"},
-    {i:"💪",t:"Gym + pack",c:"rest"},
-    {i:"🚗",t:"Drive to Branson + check in",c:"travel"},
-    {i:"🚢",t:"Showboat lunch cruise",s:"12:30 to 2:30",c:"outing"},
-    {i:"🍽️",t:"Chateau Grille + 🎡",s:"lake view, Ferris wheel at dusk",c:"meal"},
-    {i:"🚗",t:"Drive home + cozy dinner",c:"travel"},
-    {i:"🎬",t:"Movie night at home",s:"Home Alone, Elf, The Holiday · bed 11",c:"outing",span:2}]}
+  { day: "Mon", date: "14", cells: [
+    { ...pr, s: "Day 1 Thanksgiving" }, wk,
+    { i: "🚗", t: "Drive to Jefferson City", s: "register the vehicle", c: "travel" },
+    { i: "🧠", t: "2 hrs alone, then share", s: "self-examination · flaw + sin", c: "plan" },
+    { i: "🎬", t: "Free hour", s: "movie / short shift / early night", c: "outing" },
+    np("Day 7 character") ] },
+  { day: "Tue", date: "15", cells: [
+    { ...pr, s: "Day 6 Healed" }, wk,
+    { i: "🎯", t: "Vision 2027", s: "school, work, income", c: "plan" },
+    { i: "💧", t: "Water", s: "aquarium / swim + sauna / lake walk", c: "outing" },
+    ev, np("Day 11 Joy") ] },
+  { day: "Wed", date: "16", cells: [
+    { ...pr, s: "Day 2 Eagle's Wings" }, wk,
+    { i: "💰", t: "Savings + court wedding", c: "plan" },
+    { i: "🎳", t: "Free time", s: "bowling / gym + sauna / rest", c: "rest" },
+    { i: "🔥", t: "Fire evening", s: "lights + skating / fire pit / SDC lights / candlelit dinner", c: "outing" },
+    np("Day 10 Protection") ] },
+  { day: "Thu", date: "17", cells: [
+    { ...pr, s: "Day 5 Our home" }, wk,
+    { i: "🖼️", t: "Vision boards + declarations", s: "planning DONE ✅", c: "plan" },
+    { i: "🌲", t: "Nature + prayer walk", s: "Bennett Spring / Ha Ha Tonka / Roaring River / local", c: "outing" },
+    { ...ev, t: "Shorter deliveries", s: "back by 6:30" }, np("Day 8 Grace") ] },
+  { day: "Fri", date: "18", cells: [
+    { ...pr, s: "Day 12 Emergence" }, wk,
+    { i: "🚢", t: "Branson: Showboat cruise", s: "12:30 to 2:30", c: "outing" },
+    { i: "🏔️", t: "High view (air)", s: "Top of the Rock / Ferris wheel / Inspiration Tower", c: "outing" },
+    { i: "🎬", t: "Movie night at home", s: "pick your movies", c: "outing" },
+    np("Day 5 Marriage + children") ] }
+];
+
+// ---- Open options bank: pick from these when planning outings ----
+export const OPTION_BANK = [
+  { el: "💧 Water", items: ["Wonders of Wildlife Aquarium", "Swim + sauna (rec center or YMCA)", "Bennett Spring", "Roaring River State Park", "Showboat cruise on Table Rock Lake", "Whale or dolphin cruise (California)"] },
+  { el: "🔥 Fire", items: ["Festival of Lights + free ice skating", "Fire pit with s'mores", "Silver Dollar City Old Time Christmas lights", "Candlelit dinner", "Burn-the-list ritual (safely)"] },
+  { el: "🌲 Nature", items: ["Bennett Spring State Park", "Ha Ha Tonka State Park", "Roaring River State Park", "Springfield Conservation Nature Center", "Prayer walk"] },
+  { el: "🏔️ Air and high views", items: ["Top of the Rock (Big Cedar Lodge)", "Branson Ferris Wheel", "Inspiration Tower", "Vantage rooftop in Springfield", "Eureka Springs, Arkansas: Christ of the Ozarks and Thorncrown Chapel (about 1 hr 45)"] },
+  { el: "🎉 Fun and indoor", items: ["Bowling + arcade (Andy B's)", "1984 Arcade downtown", "Escape room", "Gym + swim + sauna", "Home Christmas movies"] }
 ];
