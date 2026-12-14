@@ -378,11 +378,103 @@ function MarriageTab({ T, ui }) {
     </div></div>;
 }
 
+// ── PRAYER SLIDESHOW (for the TV) ───────────────────────────────────────────
+// Full-screen, big text, one prayer point per slide. Keys: arrows / space / Enter = next,
+// Backspace = back, P = auto-play on/off, F = full screen, Esc = close. Tap right/left side on a touch screen.
+function Slideshow({ slides, title, onClose, onSeen }) {
+  const [i, setI] = useState(0);
+  const [auto, setAuto] = useState(0);        // seconds per slide, 0 = manual
+  const [bar, setBar] = useState(true);       // controls visible
+  const hideT = useRef(null);
+  const n = slides.length;
+  const go = useCallback(d => setI(x => {
+    const nx = Math.max(0, Math.min(n - 1, x + d));
+    if (d > 0 && onSeen && slides[x]?.key) onSeen(slides[x].key);
+    return nx;
+  }), [n, slides, onSeen]);
+  const wake = () => { setBar(true); clearTimeout(hideT.current); hideT.current = setTimeout(() => setBar(false), 3500); };
+  const fs = () => { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); } catch { /* ignore */ } };
+  useEffect(() => {
+    const k = e => {
+      if (["ArrowRight", "ArrowDown", " ", "Enter", "PageDown"].includes(e.key)) { e.preventDefault(); go(1); }
+      else if (["ArrowLeft", "ArrowUp", "Backspace", "PageUp"].includes(e.key)) { e.preventDefault(); go(-1); }
+      else if (e.key === "Escape") onClose();
+      else if (e.key === "f" || e.key === "F") fs();
+      else if (e.key === "p" || e.key === "P") setAuto(a => a ? 0 : 20);
+      else if (e.key === "Home") setI(0);
+      else if (e.key === "End") setI(n - 1);
+      wake();
+    };
+    window.addEventListener("keydown", k);
+    const t0 = setTimeout(wake, 0);
+    return () => { clearTimeout(t0); window.removeEventListener("keydown", k); clearTimeout(hideT.current); };
+  }, [go, n, onClose]);
+  useEffect(() => { if (!auto) return; const t = setInterval(() => go(1), auto * 1000); return () => clearInterval(t); }, [auto, go]);
+  useEffect(() => { // keep the TV awake and leave full screen on exit
+    let lock; try { navigator.wakeLock?.request("screen").then(l => { lock = l; }).catch(() => {}); } catch { /* ignore */ }
+    return () => { try { lock?.release(); if (document.fullscreenElement) document.exitFullscreen(); } catch { /* ignore */ } };
+  }, []);
+  const s = slides[i] || {};
+  const big = s.type === "point" || s.type === "declare" || s.type === "req";
+  const fz = big ? (s.text.length > 150 ? "clamp(26px,3.6vw,56px)" : s.text.length > 90 ? "clamp(30px,4.4vw,70px)" : "clamp(34px,5.4vw,88px)") : "clamp(34px,5.6vw,92px)";
+  const btn = { background: "rgba(255,255,255,.12)", border: "1px solid rgba(255,255,255,.25)", color: "#fff", borderRadius: 10, padding: "8px 16px", fontSize: 16, cursor: "pointer", fontFamily: "'DM Sans',sans-serif" };
+  return <div onMouseMove={wake} onTouchStart={wake} role="dialog" aria-label="Prayer slideshow"
+    style={{ position: "fixed", inset: 0, zIndex: 9999, color: "#fff", fontFamily: "'DM Sans',sans-serif", cursor: bar ? "default" : "none",
+      background: s.type === "declare" ? "radial-gradient(circle at 50% 40%,#5a3b12,#1b1206 75%)" : s.type === "title" ? "radial-gradient(circle at 50% 40%,#3b2a7a,#120d2b 75%)" : "radial-gradient(circle at 50% 40%,#1f2250,#0a0b1e 80%)" }}>
+    <div onClick={() => go(-1)} style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: "30%" }} />
+    <div onClick={() => go(1)} style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: "70%" }} />
+    <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", padding: "6vh 8vw", pointerEvents: "none" }}>
+      {s.label && <div style={{ fontSize: "clamp(16px,2vw,30px)", letterSpacing: ".14em", textTransform: "uppercase", color: "#c9b6ff", marginBottom: "3.5vh" }}>{s.label}</div>}
+      {s.type === "title" ? <>
+        <div style={{ fontSize: "clamp(18px,2.4vw,36px)", color: "#ffd479", letterSpacing: ".1em", marginBottom: "3vh" }}>{s.kicker}</div>
+        <div style={{ fontFamily: "'Playfair Display',Georgia,serif", fontSize: fz, lineHeight: 1.15, fontWeight: 700 }}>{s.text}</div>
+        {s.sub && <div style={{ marginTop: "4vh", fontSize: "clamp(16px,2vw,30px)", color: "#b9bde8" }}>{s.sub}</div>}
+      </> : s.type === "end" ? <>
+        <div style={{ fontFamily: "'Playfair Display',Georgia,serif", fontSize: "clamp(48px,9vw,150px)" }}>Amen</div>
+        <div style={{ marginTop: "3vh", fontSize: "clamp(18px,2.4vw,36px)", color: "#b9bde8" }}>{s.text}</div>
+      </> : <>
+        <div style={{ fontSize: fz, lineHeight: 1.3, fontStyle: s.type === "declare" ? "italic" : "normal", fontWeight: 500, maxWidth: "1500px" }}>{s.type === "declare" ? `"${s.text}"` : s.text}</div>
+        {s.sub && <div style={{ marginTop: "3.5vh", fontSize: "clamp(16px,2vw,30px)", color: "#b9bde8", maxWidth: "1300px", whiteSpace: "pre-wrap" }}>{s.sub}</div>}
+      </>}
+    </div>
+    <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 6, background: "rgba(255,255,255,.12)" }}>
+      <div style={{ width: `${n > 1 ? (i / (n - 1)) * 100 : 100}%`, height: "100%", background: "#ffd479", transition: "width .3s" }} /></div>
+    <div style={{ position: "absolute", left: "2vw", bottom: "2.2vh", fontSize: "clamp(13px,1.4vw,20px)", color: "#8f94c9" }}>{title}  ·  {i + 1} / {n}</div>
+    <div style={{ position: "absolute", top: 16, right: 16, display: "flex", gap: 8, opacity: bar ? 1 : 0, transition: "opacity .4s", pointerEvents: bar ? "auto" : "none" }}>
+      <button style={btn} onClick={() => go(-1)} aria-label="Previous">◀ Back</button>
+      <button style={btn} onClick={() => go(1)} aria-label="Next">Next ▶</button>
+      <button style={btn} onClick={() => setAuto(a => a === 0 ? 20 : a === 20 ? 40 : 0)}>{auto ? `Auto ${auto}s` : "Auto: off"}</button>
+      <button style={btn} onClick={fs}>Full screen</button>
+      <button style={{ ...btn, background: "rgba(232,78,138,.35)" }} onClick={onClose}>✕ Close</button>
+    </div>
+  </div>;
+}
+
+// Build slides from church days. spec = [{id, part?}] ; part filters to matching groups.
+function churchSlides(spec) {
+  const out = [];
+  spec.forEach(({ id, part }) => {
+    const d = CHURCH_DAYS.find(x => x.id === id); if (!d || d.missing) return;
+    const pts = d.points.map((p, i) => ({ ...p, i })).filter(p => !part || (p.g && part.toLowerCase().includes(p.g.toLowerCase())));
+    if (!pts.length) return;
+    out.push({ type: "title", kicker: `DAY ${d.n} OF 12 · ${d.month.toUpperCase()}`, text: d.title, sub: part ? part : d.refs });
+    pts.forEach(p => out.push({ type: "point", key: `${d.id}:${p.i}`, label: p.g || `Day ${d.n} · ${d.title}`, text: p.t, sub: "" }));
+    if (!part) d.declare.forEach(x => out.push({ type: "declare", label: "Declare out loud", text: x }));
+  });
+  out.push({ type: "end", text: "In Jesus' name" });
+  return out;
+}
+
 // ── PRAYER 2027 ─────────────────────────────────────────────────────────────
 function ChurchPrayers({ T, ui }) {
   const [prayed, setPrayed, st] = useKV("us_church_prayed", {});
   const [open, setOpen] = useState(null);
+  const [show, setShow] = useState(null); // {title, slides}
   const byId = Object.fromEntries(CHURCH_DAYS.map(d => [d.id, d]));
+  const todayKey = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][new Date().getDay()];
+  const tm = WEEK_MAP[todayKey] || {};
+  const start = (title, spec) => setShow({ title, slides: churchSlides(spec) });
+  const markSeen = useCallback(k => setPrayed(p => p[k] ? p : { ...p, [k]: true }), [setPrayed]);
   const total = CHURCH_DAYS.reduce((n, d) => n + d.points.length, 0);
   const got = Object.values(prayed).filter(Boolean).length;
   const tog = k => setPrayed(p => ({ ...p, [k]: !p[k] }));
@@ -393,6 +485,13 @@ function ChurchPrayers({ T, ui }) {
     <div style={ui.h}>Church prayers for 2027 (12 days)</div>
     <div style={ui.sub}>The main prayer points from our church's 12 days of prayer, kept in our own words, aimed at our lives, family, children and future. Tick each point as you pray it. {got} of {total} prayed.</div>
     <Bar pct={total ? (got / total) * 100 : 0} color="#7c5cbf" T={T} />
+    <label style={ui.lbl}>Slideshow for the TV</label>
+    <div style={ui.sub}>Big text, one prayer point at a time. Open this page on the TV (or cast it), press Start, then use the arrow keys, Enter, or tap. Points are ticked as you move past them.</div>
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+      {tm.am?.id && <button style={ui.btn("#7c5cbf")} onClick={() => start("Morning prayer", [tm.am])}>▶ This morning: {label(tm.am)}</button>}
+      {tm.pm?.id && <button style={ui.btn("#7c5cbf")} onClick={() => start("Night prayer", [tm.pm])}>▶ Tonight: {label(tm.pm)}</button>}
+      <button style={ui.btn("#7c5cbf", true)} onClick={() => start("All 12 days", CHURCH_DAYS.map(d => ({ id: d.id })))}>▶ All 12 days</button>
+    </div>
     <label style={ui.lbl}>This week: which day to pray</label>
     {DAYS.map(d => { const m = WEEK_MAP[d.key]; if (!m) return null; return <div key={d.key} style={{ display: "flex", gap: 8, padding: "6px 0", borderTop: `1px solid ${T.border}`, fontSize: 13, color: T.text }}>
       <b style={{ flex: "0 0 52px" }}>{d.name} {d.date.replace("Dec ", "")}</b>
@@ -404,7 +503,7 @@ function ChurchPrayers({ T, ui }) {
     {CHURCH_DAYS.map(d => <div key={d.id} style={{ borderTop: `1px solid ${T.border}` }}>
       <button onClick={() => setOpen(open === d.id ? null : d.id)} style={{ width: "100%", textAlign: "left", background: "none", border: "none", padding: "10px 0", cursor: "pointer", fontFamily: "'DM Sans',sans-serif", color: T.text, display: "flex", justifyContent: "space-between", gap: 8 }}>
         <span><b>Day {d.n} · {d.month}</b><br /><span style={{ fontSize: 13 }}>{d.title}</span></span>
-        <span style={{ fontSize: 12, color: T.textSub, whiteSpace: "nowrap" }}>{d.missing ? "not added" : `${count(d)}/${d.points.length}`} {open === d.id ? "▲" : "▼"}</span></button>
+        <span style={{ fontSize: 12, color: T.textSub, whiteSpace: "nowrap" }}>{!d.missing && <span onClick={e => { e.stopPropagation(); start(`Day ${d.n}`, [{ id: d.id }]); }} style={{ color: "#7c5cbf", fontWeight: 700, marginRight: 8 }}>▶ Slideshow</span>}{d.missing ? "not added" : `${count(d)}/${d.points.length}`} {open === d.id ? "▲" : "▼"}</span></button>
       {open === d.id && <div style={{ paddingBottom: 12 }}>
         {d.missing && <div style={ui.sub}>The Day 4 (April) document wasn't added yet. Send it and its prayer points will go here.</div>}
         {d.refs && <div style={{ ...ui.sub, marginBottom: 6 }}>{d.refs}</div>}
@@ -419,6 +518,7 @@ function ChurchPrayers({ T, ui }) {
           {d.declare.map((x, i) => <div key={i} style={{ fontSize: 14, color: T.text, fontStyle: "italic", padding: "2px 0" }}>"{x}"</div>)}</div>}
       </div>}
     </div>)}
+    {show && <Slideshow title={show.title} slides={show.slides} onSeen={markSeen} onClose={() => setShow(null)} />}
   </div>;
 }
 
@@ -432,9 +532,14 @@ function PrayerTab({ T, ui, names, activeUser }) {
   const add = () => { if (!f.title.trim()) return; setList(l => [...l, { ...f, id: uid(), by: activeUser || "A", createdAt: today(), answered: false }]); setF({ ...f, title: "", body: "" }); };
   const markAnswered = () => { setList(l => l.map(p => p.id === ans.id ? { ...p, answered: true, answeredAt: today(), answerNote: ans.note } : p)); setAns(null); };
   const open = list.filter(p => !p.answered && (filter === "All" || p.area === filter));
+  const [reqShow, setReqShow] = useState(false);
+  const reqSlides = useMemo(() => [{ type: "title", kicker: "OUR PRAYER REQUESTS FOR 2027", text: "What we are asking God for", sub: `${list.filter(p => !p.answered).length} open` },
+    ...list.filter(p => !p.answered).map(p => ({ type: "req", label: p.area, text: p.title, sub: p.body || "" })), { type: "end", text: "In Jesus' name" }], [list]);
   return <div><Banner state={st === "ready" && st2 === "ready" ? "ready" : (st === "offline" || st2 === "offline" ? "offline" : "loading")} T={T} />
     <ChurchPrayers T={T} ui={ui} />
     <div style={ui.card}><div style={ui.h}>Prayer requests for 2027</div>
+      {reqShow && <Slideshow title="Our requests" slides={reqSlides} onClose={() => setReqShow(false)} />}
+      {list.some(p => !p.answered) && <div style={{ marginBottom: 8 }}><button style={ui.btn("#7c5cbf", true)} onClick={() => setReqShow(true)}>▶ Slideshow of our open requests</button></div>}
       <div style={ui.sub}>Write it down now. When God answers, mark it answered and say how. It moves to "What God did" so you can look back.</div>
       <label style={ui.lbl}>Area</label>
       <select style={ui.inp} value={f.area} onChange={e => setF({ ...f, area: e.target.value })}>{PRAYER_AREAS.map(a => <option key={a}>{a}</option>)}</select>
