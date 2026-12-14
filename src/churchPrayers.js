@@ -189,3 +189,16 @@ export const SESSIONS = {
     am: { title: "Dedicate 2027", focus: "All the declarations, then give the whole year to God.", pieces: CHURCH_DAYS.filter(d => !d.missing).map(d => ({ id: d.id, only: "declare" })) },
     pm: null }
 };
+
+// Bible readings for each session. The text is loaded from a public Bible API when the slideshow opens
+// (King James Version); if it cannot load, the reference is shown so you can read from your own Bible.
+const SCRIPT = {
+  mon: { am: ["Psalm 100", "1 Thessalonians 5:16-18", "Lamentations 3:22-23"], pm: ["Psalm 139:23-24", "1 John 1:9", "Hebrews 4:16"] },
+  tue: { am: ["Isaiah 53:4-5", "Ezekiel 36:25-26", "John 7:37-38", "Psalm 103:2-3"], pm: ["Psalm 126:1-3", "Genesis 21:6", "Isaiah 12:3"] },
+  wed: { am: ["Acts 2:1-4", "Zechariah 4:6", "Acts 1:8", "Malachi 3:2-3"], pm: ["Psalm 91:1-4", "Isaiah 46:4", "Zechariah 2:5"] },
+  thu: { am: ["Psalm 1:1-3", "Jeremiah 17:7-8", "Psalm 128", "Isaiah 44:3-4"], pm: ["Galatians 5:22-23", "John 15:5-8", "Genesis 49:22"] },
+  fri: { am: ["Isaiah 40:31", "Exodus 19:4", "Isaiah 60:1-3", "Habakkuk 2:2"], pm: ["Psalm 127:1-5", "Joshua 24:15", "Proverbs 22:6"] },
+  sat: { am: ["Job 22:28"], pm: ["Proverbs 18:21"] },
+  sun: { am: ["Psalm 37:5", "Proverbs 3:5-6", "Psalm 90:17"], pm: [] }
+};
+for (const k of Object.keys(SESSIONS)) for (const w of ["am", "pm"]) if (SESSIONS[k][w]) SESSIONS[k][w].scripture = SCRIPT[k][w];
