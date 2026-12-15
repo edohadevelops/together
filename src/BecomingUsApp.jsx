@@ -4,6 +4,8 @@
 // Data lives in the same `together_data` table as the rest of Together, under keys
 // that all start with `us_` so nothing else is touched.
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { createPortal } from "react-dom";
+import { YR_SESSIONS, YR_TOTAL } from "./yearReview.js";
 import { CATEGORIES, DAYS, WEEK_GOAL, OPTION_BANK } from "./becomingUsSchedule.js";
 import { CHURCH_DAYS, SESSIONS, SCRIPT_V, OLD_SCRIPT } from "./churchPrayers.js";
 
@@ -76,7 +78,7 @@ const fmtDate = d => d ? new Date(d + "T00:00:00").toLocaleDateString("en-US", {
 const AREAS = ["Spiritual", "Health", "Money", "Work or school", "Relationships", "Character", "Joy"];
 const GOAL_AREAS = ["Vision 2027", "Marriage", "Savings", "Vision boards", "Rest and joy", "Spiritual life", "Structure"];
 const PRAYER_AREAS = ["Marriage", "Wedding", "School", "Career", "Money", "Health", "Family", "Ministry", "Peace", "Other"];
-const TABS = [["week", "📅 Week"], ["goals", "🎯 Goals"], ["you", "🌱 Becoming You"], ["marriage", "💍 Marriage"], ["prayer", "🙏 Prayer 2027"], ["testimony", "✨ What God did"], ["locket", "📸 Locket"], ["stats", "📊 Analytics"], ["review", "📝 Review"]];
+const TABS = [["week", "📅 Week"], ["yearreview", "🧭 Year Review"], ["goals", "🎯 Goals"], ["you", "🌱 Becoming You"], ["marriage", "💍 Marriage"], ["prayer", "🙏 Prayer 2027"], ["testimony", "✨ What God did"], ["locket", "📸 Locket"], ["stats", "📊 Analytics"], ["review", "📝 Review"]];
 const COLOR = { A: "#E8A838", B: "#E84E8A", both: "#3DBF8A" };
 
 // ── tiny UI kit (uses Together's theme object T) ────────────────────────────
@@ -906,6 +908,153 @@ function ReviewTab({ T, ui, names, activeUser }) {
 }
 
 // ── ROOT ────────────────────────────────────────────────────────────────────
+// ── YEAR REVIEW (guided questions, saved per person, PDF reports) ────────────
+const yrKey = q => q.id2 || q.id;
+const yrFilled = (q, v) => v != null && (q.t === "text" ? String(v).trim() !== "" : Object.values(v).some(x => String(x ?? "").trim() !== ""));
+const fillP = (t, p) => String(t || "").replaceAll("{p}", p);
+
+// One answer box. Types it as you go and saves on a short pause, on leaving the box, and when you move on.
+function QBox({ q, value, onSave, T, ui, partner }) {
+  const [v, setV] = useState(value ?? (q.t === "text" ? "" : {}));
+  const dirty = JSON.stringify(v) !== JSON.stringify(value ?? (q.t === "text" ? "" : {}));
+  const last = useRef({ v, dirty, onSave });
+  useEffect(() => { last.current = { v, dirty, onSave }; });
+  useEffect(() => { if (!dirty) return; const t = setTimeout(() => onSave(v), 900); return () => clearTimeout(t); }, [v, dirty, onSave]);
+  useEffect(() => () => { const l = last.current; if (l.dirty) l.onSave(l.v); }, []);
+  const area = { ...ui.inp, fontSize: 16, lineHeight: 1.5, resize: "vertical" };
+  const set = (k, x) => setV(o => ({ ...o, [k]: x }));
+  if (q.t === "rate") return <div>{q.areas.map(a => <div key={a} style={{ margin: "10px 0" }}>
+    <div style={{ fontSize: 14, color: T.text, marginBottom: 4 }}>{a}{v[a] ? <b style={{ color: T.accent }}> · {v[a]}</b> : <span style={{ color: T.textSub }}> · tap a number</span>}</div>
+    <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>{[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => <button key={n} onClick={() => set(a, n)} aria-label={`${a} ${n}`}
+      style={{ width: 34, height: 34, borderRadius: 8, border: `1px solid ${T.border}`, background: v[a] === n ? T.accent : "transparent", color: v[a] === n ? T.accentFg : T.text, cursor: "pointer", fontFamily: "'DM Sans',sans-serif" }}>{n}</button>)}</div></div>)}</div>;
+  if (q.t === "fields") return <div>{q.fields.map(f => <div key={f.k}><label style={ui.lbl}>{fillP(f.l, partner)}</label>
+    <textarea style={{ ...area, minHeight: 64 }} rows={2} placeholder={fillP(f.ph, partner)} value={v[f.k] || ""} onChange={e => set(f.k, e.target.value)} onBlur={() => dirty && onSave(v)} /></div>)}</div>;
+  return <textarea style={{ ...area, minHeight: 200 }} rows={9} placeholder="Type your answer here…" value={v} onChange={e => setV(e.target.value)} onBlur={() => dirty && onSave(v)} />;
+}
+
+// The printable report. "Print / Save as PDF" opens the phone or laptop print dialog; choose "Save as PDF".
+function ReportView({ title, onClose, children }) {
+  return createPortal(<div className="us-report" style={{ position: "fixed", inset: 0, zIndex: 10000, overflowY: "auto", background: "#fff", color: "#1a1a1a", fontFamily: "'DM Sans',Georgia,serif", fontSize: 18, letterSpacing: ".02em", lineHeight: 1.65 }}>
+    <style>{`@media print { html, body { height: auto !important; overflow: visible !important; } #root { display: none !important; } .us-report { position: static !important; overflow: visible !important; height: auto !important; } .us-noprint { display: none !important; } .us-q { break-inside: avoid; } .us-sec { break-before: page; } .us-sec:first-of-type { break-before: auto; } body { background: #fff !important; } }`}</style>
+    <div className="us-noprint" style={{ position: "sticky", top: 0, background: "#f4f1fa", borderBottom: "1px solid #ddd", padding: "10px 16px", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+      <button onClick={() => window.print()} style={{ padding: "10px 16px", borderRadius: 10, border: "none", background: "#6b3fd6", color: "#fff", fontSize: 16, cursor: "pointer" }}>🖨 Print / Save as PDF</button>
+      <button onClick={onClose} style={{ padding: "10px 16px", borderRadius: 10, border: "1px solid #6b3fd6", background: "#fff", color: "#6b3fd6", fontSize: 16, cursor: "pointer" }}>✕ Close</button>
+      <span style={{ fontSize: 13, color: "#555" }}>In the print window choose "Save as PDF" as the printer.</span></div>
+    <div style={{ maxWidth: 820, margin: "0 auto", padding: "28px 22px 80px" }}>
+      <h1 style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 34, lineHeight: 1.2, margin: "0 0 4px" }}>{title}</h1>
+      {children}</div></div>, document.body);
+}
+
+function YearReview({ T, ui, names, activeUser }) {
+  const me = activeUser || "A", pa = me === "A" ? "B" : "A", mine_n = names[me] || "Me", pn = names[pa] || "my partner";
+  const blank = { a: {}, shared: {} };
+  const [mine, setMine, st] = useKV(`us_yr_${me}`, blank);
+  const [theirs, , st2] = useKV(`us_yr_${pa}`, blank);
+  const [view, setView] = useState({ m: "home" });   // home | run {sid, qi} | report {kind}
+  const save = useCallback((key, val) => setMine(p => ({ ...p, a: { ...(p?.a || {}), [key]: val } })), [setMine]);
+  const setShared = (sid, on) => setMine(p => ({ ...p, shared: { ...(p?.shared || {}), [sid]: on } }));
+  const got = (data, ses) => ses.qs.filter(q => yrFilled(q, data?.a?.[yrKey(q)])).length;
+  const myTotal = YR_SESSIONS.reduce((n, x) => n + got(mine, x), 0);
+
+  // ---------- report builders ----------
+  const flawSin = data => ["flaw1", "sin1"].map(k => ({ k, v: data?.a?.[k] || {} }));
+  const ansView = (q, v) => {
+    if (!yrFilled(q, v)) return <div style={{ color: "#888", fontStyle: "italic" }}>Not answered</div>;
+    if (q.t === "rate") return <div>{q.areas.map(a => <div key={a} style={{ display: "flex", alignItems: "center", gap: 10, margin: "2px 0" }}><span style={{ flex: "0 0 240px", fontSize: 15 }}>{a}</span>
+      <div style={{ flex: 1, height: 10, background: "#eee", borderRadius: 9 }}><div style={{ width: `${(v[a] || 0) * 10}%`, height: "100%", background: "#6b3fd6", borderRadius: 9 }} /></div><b style={{ width: 28 }}>{v[a] || "–"}</b></div>)}</div>;
+    if (q.t === "fields") return <div>{q.fields.filter(f => String(v[f.k] || "").trim()).map(f => <div key={f.k} style={{ margin: "4px 0" }}><div style={{ fontSize: 13, color: "#666", fontWeight: 700 }}>{fillP(f.l, pn)}</div><div style={{ whiteSpace: "pre-wrap" }}>{v[f.k]}</div></div>)}</div>;
+    return <div style={{ whiteSpace: "pre-wrap" }}>{v}</div>;
+  };
+  const focusBox = (label, data, who, color) => <div style={{ flex: "1 1 300px", border: `2px solid ${color}`, borderRadius: 12, padding: "10px 14px" }}>
+    <div style={{ fontWeight: 700, color }}>{label}</div>
+    {flawSin(data).map(({ k, v }) => <div key={k} style={{ margin: "8px 0" }}><div style={{ fontSize: 13, color: "#666", fontWeight: 700, textTransform: "uppercase" }}>{k === "flaw1" ? "My one flaw for 2027" : "My one sin for 2027"}</div>
+      <div style={{ fontWeight: 700 }}>{v.name || <i style={{ color: "#888", fontWeight: 400 }}>Not written yet</i>}</div>
+      {v.ifthen && <div style={{ fontSize: 15 }}>{v.ifthen}</div>}{v.who && <div style={{ fontSize: 14, color: "#555" }}>Accountable to: {v.who}</div>}</div>)}</div>;
+  const myReport = () => <ReportView title={`2026 Review and 2027 Plan: ${mine_n}`} onClose={() => setView({ m: "home" })}>
+    <div style={{ color: "#666", marginBottom: 14 }}>Prepared {new Date().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })} · {myTotal} of {YR_TOTAL} questions answered</div>
+    <div style={{ display: "flex", gap: 12, flexWrap: "wrap", margin: "14px 0" }}>{focusBox(`${mine_n}'s focus for 2027`, mine, me, COLOR[me])}</div>
+    {YR_SESSIONS.map(se => <div key={se.id} className="us-sec"><h2 style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 26, borderBottom: "2px solid #6b3fd6", paddingBottom: 4, marginTop: 28 }}>Session {se.n}: {se.title}</h2>
+      {se.qs.map((q, i) => <div key={q.id} className="us-q" style={{ margin: "14px 0" }}><div style={{ fontWeight: 700 }}>{i + 1}. {fillP(q.q, pn)}</div>{ansView(q, mine?.a?.[yrKey(q)])}</div>)}</div>)}
+  </ReportView>;
+  const together = () => <ReportView title={`${names.A || "A"} and ${names.B || "B"}: Our 2026 Review and 2027 Plan`} onClose={() => setView({ m: "home" })}>
+    <div style={{ color: "#666", marginBottom: 14 }}>Prepared {new Date().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })}. Only the sessions each of us chose to share are included.</div>
+    <h2 style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 26, borderBottom: "2px solid #6b3fd6", paddingBottom: 4 }}>The one flaw and the one sin we are defeating in 2027</h2>
+    <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+      {[["A", me === "A" ? mine : theirs], ["B", me === "B" ? mine : theirs]].map(([u, d]) => ((u === me ? mine : theirs)?.shared?.s1) ? <div key={u} style={{ display: "contents" }}>{focusBox(names[u] || u, d, u, COLOR[u])}</div>
+        : <div key={u} style={{ flex: "1 1 300px", border: "2px dashed #bbb", borderRadius: 12, padding: "10px 14px", color: "#777" }}>{names[u] || u} has not shared Session 1 yet.</div>)}</div>
+    {YR_SESSIONS.map(se => { const shA = (me === "A" ? mine : theirs)?.shared?.[se.id], shB = (me === "B" ? mine : theirs)?.shared?.[se.id];
+      const dA = me === "A" ? mine : theirs, dB = me === "B" ? mine : theirs;
+      return <div key={se.id} className="us-sec"><h2 style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 26, borderBottom: "2px solid #6b3fd6", paddingBottom: 4, marginTop: 28 }}>Session {se.n}: {se.title}</h2>
+        {!shA && !shB && <div style={{ color: "#777", fontStyle: "italic" }}>Neither of us has shared this session yet.</div>}
+        {(shA || shB) && <><div style={{ background: "#f4f1fa", borderRadius: 10, padding: "8px 12px", margin: "10px 0", fontSize: 15 }}><b>How to talk about it:</b> take turns reading your answers aloud. Begin with what you appreciated. Say back what you heard before you reply. Take one topic at a time, and end with one request each.</div>
+          {se.qs.map((q, i) => <div key={q.id} className="us-q" style={{ margin: "16px 0" }}><div style={{ fontWeight: 700 }}>{i + 1}. {fillP(q.q, "your partner")}</div>
+            <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 4 }}>{[["A", shA, dA], ["B", shB, dB]].map(([u, sh, d]) => <div key={u} style={{ flex: "1 1 300px", borderLeft: `4px solid ${COLOR[u]}`, paddingLeft: 10 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: COLOR[u] }}>{names[u] || u}</div>{sh ? ansView(q, d?.a?.[yrKey(q)]) : <div style={{ color: "#888", fontStyle: "italic" }}>Not shared</div>}</div>)}</div></div>)}</>}
+      </div>; })}
+  </ReportView>;
+
+  // ---------- session runner ----------
+  if (view.m === "run") {
+    const se = YR_SESSIONS.find(x => x.id === view.sid), qi = view.qi, q = se.qs[qi];
+    const exit = () => setView({ m: "home" });
+    if (qi >= se.qs.length) return <div>
+      <div style={ui.card}><div style={ui.h}>Session {se.n} complete 🎉</div>
+        <div style={ui.sub}>You answered {got(mine, se)} of {se.qs.length} questions. You can go back and finish any you skipped.</div>
+        <label style={{ display: "flex", gap: 10, alignItems: "flex-start", margin: "16px 0", cursor: "pointer", color: T.text, fontSize: 14 }}>
+          <input type="checkbox" checked={!!mine?.shared?.[se.id]} onChange={e => setShared(se.id, e.target.checked)} style={{ width: 20, height: 20, marginTop: 2 }} />
+          <span>Share this session with {pn}. Shared sessions appear in our report together. Leave it unticked to keep it just yours.</span></label>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button style={ui.btn()} onClick={() => setView({ m: "run", sid: se.id, qi: se.qs.length - 1 })}>← Back to the questions</button>
+          <button style={ui.btn("#7c5cbf")} onClick={() => setView({ m: "report", kind: "mine" })}>See my report</button>
+          <button style={ui.btn(T.accent, true)} onClick={exit}>Done</button></div></div></div>;
+    return <div>
+      <Banner state={[st, st2].includes("offline") ? "offline" : "ready"} T={T} />
+      <div style={ui.card}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+          <button style={ui.btn(T.textSub, true)} onClick={exit}>← All sessions</button>
+          <span style={{ fontSize: 12, color: T.textSub }}>Session {se.n} · Question {qi + 1} of {se.qs.length}</span></div>
+        <div style={{ margin: "10px 0" }}><Bar pct={((qi + 1) / se.qs.length) * 100} T={T} color={COLOR[me]} /></div>
+        {qi === 0 && <div style={{ background: T.inputBg, borderRadius: 12, padding: 12, marginBottom: 12, fontSize: 14, color: T.text, lineHeight: 1.55 }}><b>{se.title}.</b> {fillP(se.intro, pn)}</div>}
+        <div style={{ display: "flex", gap: 10, alignItems: "flex-start", margin: "6px 0 12px" }}>
+          <div style={{ flex: "0 0 38px", height: 38, borderRadius: "50%", background: T.accent, color: T.accentFg, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>🧭</div>
+          <div style={{ background: T.inputBg, borderRadius: "4px 16px 16px 16px", padding: "10px 14px" }}>
+            <div style={{ color: T.text, fontSize: 17, lineHeight: 1.45, fontWeight: 600 }}>{fillP(q.q, pn)}</div>
+            {q.why && <div style={{ ...ui.sub, marginTop: 6, fontSize: 12 }}>Why we ask: {fillP(q.why, pn)}</div>}</div></div>
+        <QBox key={q.id} q={q} value={mine?.a?.[yrKey(q)]} onSave={v => save(yrKey(q), v)} T={T} ui={ui} partner={pn} />
+        <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
+          <button style={ui.btn(T.accent, true)} disabled={qi === 0} onClick={() => setView({ m: "run", sid: se.id, qi: qi - 1 })}>← Back</button>
+          <button style={ui.btn()} onClick={() => setView({ m: "run", sid: se.id, qi: qi + 1 })}>{qi === se.qs.length - 1 ? "Finish session" : "Next question →"}</button></div>
+        <div style={{ ...ui.sub, marginTop: 8 }}>Saves automatically. You can skip a question and come back to it.</div></div></div>;
+  }
+  if (view.m === "report") return view.kind === "mine" ? myReport() : together();
+
+  // ---------- home ----------
+  const sharedCount = YR_SESSIONS.filter(x => mine?.shared?.[x.id] || theirs?.shared?.[x.id]).length;
+  return <div>
+    <Banner state={[st, st2].includes("offline") ? "offline" : [st, st2].every(x => x === "ready") ? "ready" : "loading"} T={T} />
+    <div style={ui.card}><div style={ui.h}>2026 Review and 2027 Plan</div>
+      <div style={ui.sub}>{YR_TOTAL} guided questions in 4 sessions, answered one at a time and saved as you type. Each of you answers on your own phone, then you share and talk. Today is Session 1, the self-examination. Each session can be done on its own day. Answers can be as short or as long as you like.</div>
+      <div style={{ margin: "12px 0 4px", fontSize: 12, color: T.textSub }}>{mine_n}: {myTotal} of {YR_TOTAL} answered</div>
+      <Bar pct={(myTotal / YR_TOTAL) * 100} color={COLOR[me]} T={T} />
+      <div style={{ ...ui.sub, marginTop: 8, fontSize: 12 }}>Privacy: only sessions you choose to share show up in the report you make together. This is a courtesy lock inside the app, not encryption, so keep the app's login private.</div></div>
+    {YR_SESSIONS.map(se => { const n = got(mine, se), pn_n = got(theirs, se);
+      return <div key={se.id} style={ui.card}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start", flexWrap: "wrap" }}>
+          <div style={{ flex: "1 1 240px" }}><div style={{ ...ui.h, marginBottom: 2 }}>Session {se.n}: {se.title}{se.today && <span style={{ fontSize: 12, marginLeft: 8, color: "#3DBF8A" }}>Start here today</span>}</div>
+            <div style={ui.sub}>{se.sub} · {se.qs.length} questions · about {se.mins} minutes</div></div>
+          <button style={ui.btn()} onClick={() => setView({ m: "run", sid: se.id, qi: Math.min(se.qs.findIndex(q => !yrFilled(q, mine?.a?.[yrKey(q)])) < 0 ? 0 : se.qs.findIndex(q => !yrFilled(q, mine?.a?.[yrKey(q)])), se.qs.length - 1) })}>{n === 0 ? "Start" : n === se.qs.length ? "Review answers" : "Continue"}</button></div>
+        <div style={{ margin: "10px 0 4px", fontSize: 12, color: T.textSub }}>{mine_n} {n}/{se.qs.length} · {pn} {pn_n}/{se.qs.length} · {mine?.shared?.[se.id] ? "you shared this" : "not shared by you"}{theirs?.shared?.[se.id] ? ` · ${pn} shared` : ""}</div>
+        <Bar pct={(n / se.qs.length) * 100} color={COLOR[me]} T={T} h={8} />
+      </div>; })}
+    <div style={ui.card}><div style={ui.h}>Reports (PDF)</div>
+      <div style={ui.sub}>Open a report, then press Print / Save as PDF and choose "Save as PDF". The report uses large, easy to read type.</div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
+        <button style={ui.btn("#7c5cbf")} onClick={() => setView({ m: "report", kind: "mine" })}>📄 My report, just me</button>
+        <button style={ui.btn("#3DBF8A")} disabled={!sharedCount} onClick={() => setView({ m: "report", kind: "together" })}>📘 Our report together</button></div>
+      {!sharedCount && <div style={{ ...ui.sub, marginTop: 8 }}>The report together unlocks when at least one session has been shared.</div>}</div>
+  </div>;
+}
+
 export default function BecomingUsApp({ names, T, activeUser, onBack }) {
   const ui = useUI(T);
   const [tab, setTab] = useState(() => { try { return localStorage.getItem("together_us_tab") || "week"; } catch { return "week"; } });
@@ -923,6 +1072,7 @@ export default function BecomingUsApp({ names, T, activeUser, onBack }) {
         {TABS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
     <div style={{ maxWidth: 980, margin: "0 auto", padding: "16px 14px 60px" }}>
       {tab === "week" && <WeekTab {...common} />}
+      {tab === "yearreview" && <YearReview {...common} />}
       {tab === "goals" && <GoalsTab {...common} />}
       {tab === "you" && <YouTab {...common} />}
       {tab === "marriage" && <MarriageTab {...common} />}
