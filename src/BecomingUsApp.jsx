@@ -618,6 +618,10 @@ function ChurchPrayers({ T, ui }) {
     const [pt] = n[from.d][from.w].pts.splice(from.i, 1); const arr = n[to.d][to.w].pts;
     let ti = to.i == null ? arr.length : to.i; if (from.d === to.d && from.w === to.w && from.i < ti) ti--; arr.splice(Math.max(0, ti), 0, pt); });
   const addPt = (d, w) => { const t = (newPt[`${d}${w}`] || "").trim(); if (!t) return; edit(n => { n[d][w].pts.push({ k: "c:" + uid(), t, g: "", s: "" }); }); setNewPt(x => ({ ...x, [`${d}${w}`]: "" })); };
+  // Both sessions of a day as one slideshow: all the readings first, then all the prayer points, then the declarations.
+  const comboBtn = (d, theme, name) => { const a = plan[d]?.am, b = plan[d]?.pm; if (!a || !b) return null;
+    const ss = { title: `${theme}: morning and night together`, focus: `${a.title}, then ${b.title}.`, scripture: [...new Set([...a.scripture, ...b.scripture])], pts: [...a.pts, ...b.pts], decl: [...new Set([...a.decl, ...b.decl])] };
+    return <button style={{ ...ui.btn("#7c5cbf"), padding: "6px 12px", fontSize: 13, marginTop: 6 }} onClick={() => start(ss, theme, `${name} · whole day`)}>▶ Both sessions together ({ss.scripture.length} readings, {ss.pts.length} points)</button>; };
   const refs = ss => ss.scripture.map(r => <a key={r} href={bibleLink(r)} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} style={{ color: T.accent, marginRight: 8, whiteSpace: "nowrap" }}>{r}</a>);
 
   const sessRow = (d, w, theme, dn) => { const ss = plan[d]?.[w]; if (!ss) return null; const c = ss.pts.filter(p => prayed[p.k]).length;
@@ -668,10 +672,10 @@ function ChurchPrayers({ T, ui }) {
     {custom && <div style={ui.sub}>Edit any title, reading, point or declaration, then click away to save. Drag the ⠿ handle to reorder, or to another session, or use ▲ ▼ and Move to… on a phone.</div>}
     {!custom && SESSIONS[todayKey] && <div style={{ margin: "4px 0", padding: 10, borderRadius: 10, background: T.inputBg }}>
       <div style={{ ...ui.lbl, marginTop: 0 }}>Today · {SESSIONS[todayKey].theme}</div>
-      {sessRow(todayKey, "am", SESSIONS[todayKey].theme, "Today")}{sessRow(todayKey, "pm", SESSIONS[todayKey].theme, "Today")}</div>}
+      {sessRow(todayKey, "am", SESSIONS[todayKey].theme, "Today")}{sessRow(todayKey, "pm", SESSIONS[todayKey].theme, "Today")}{comboBtn(todayKey, SESSIONS[todayKey].theme, "Today")}</div>}
     {DAYS.map(d => { const m = SESSIONS[d.key]; if (!m) return null; return <div key={d.key} style={{ borderTop: `1px solid ${T.border}`, padding: "8px 0 2px" }}>
       <div style={{ fontSize: 13, color: T.text }}><b>{d.name} {d.date.replace("Dec ", "")}</b> <span style={{ color: T.textSub }}>· {m.theme}</span></div>
-      {sessRow(d.key, "am", m.theme, d.name)}{sessRow(d.key, "pm", m.theme, d.name)}</div>; })}
+      {sessRow(d.key, "am", m.theme, d.name)}{sessRow(d.key, "pm", m.theme, d.name)}{comboBtn(d.key, m.theme, d.name)}</div>; })}
     <div style={{ borderTop: `1px solid ${T.border}`, marginTop: 8, paddingTop: 8 }}>
       <button onClick={() => setLib(!lib)} style={{ background: "none", border: "none", cursor: "pointer", color: T.accent, fontFamily: "'DM Sans',sans-serif", fontSize: 13, padding: 0 }}>{lib ? "▲" : "▼"} Full reading library: the original 12 church days with scriptures</button>
       {lib && CHURCH_DAYS.map(d => <div key={d.id} style={{ borderTop: `1px solid ${T.border}`, marginTop: 8 }}>
