@@ -3,9 +3,11 @@
 // worksheets, marriage plan, prayers & testimonies, a photo Locket and analytics.
 // Data lives in the same `together_data` table as the rest of Together, under keys
 // that all start with `us_` so nothing else is touched.
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
+import { createPortal } from "react-dom";
+import { YR_SESSIONS, YR_TOTAL, GOAL_AREAS_YR } from "./yearReview.js";
 import { CATEGORIES, DAYS, WEEK_GOAL, OPTION_BANK } from "./becomingUsSchedule.js";
-import { CHURCH_DAYS, SESSIONS, SCRIPT_V, OLD_SCRIPT } from "./churchPrayers.js";
+import { CHURCH_DAYS, SESSIONS, SHORT, SCRIPT_V, OLD_SCRIPT } from "./churchPrayers.js";
 
 const SB_URL = "https://sonbphyeomzzcdyuiotl.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNvbmJwaHllb216emNkeXVpb3RsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMyMzkxMjksImV4cCI6MjA4ODgxNTEyOX0.CtcZAFtqCQUOrzPBfhSfN5BZ1EQDJFVxa-FsjMX5IRg";
@@ -76,7 +78,7 @@ const fmtDate = d => d ? new Date(d + "T00:00:00").toLocaleDateString("en-US", {
 const AREAS = ["Spiritual", "Health", "Money", "Work or school", "Relationships", "Character", "Joy"];
 const GOAL_AREAS = ["Vision 2027", "Marriage", "Savings", "Vision boards", "Rest and joy", "Spiritual life", "Structure"];
 const PRAYER_AREAS = ["Marriage", "Wedding", "School", "Career", "Money", "Health", "Family", "Ministry", "Peace", "Other"];
-const TABS = [["week", "📅 Week"], ["goals", "🎯 Goals"], ["you", "🌱 Becoming You"], ["marriage", "💍 Marriage"], ["prayer", "🙏 Prayer 2027"], ["testimony", "✨ What God did"], ["locket", "📸 Locket"], ["stats", "📊 Analytics"], ["review", "📝 Review"]];
+const TABS = [["week", "📅 Week"], ["yearreview", "🧭 Year Review"], ["goals", "🎯 Goals"], ["you", "🌱 Becoming You"], ["marriage", "💍 Marriage"], ["prayer", "🙏 Prayer 2027"], ["testimony", "✨ What God did"], ["locket", "📸 Locket"], ["stats", "📊 Analytics"], ["review", "📝 Review"]];
 const COLOR = { A: "#E8A838", B: "#E84E8A", both: "#3DBF8A" };
 
 // ── tiny UI kit (uses Together's theme object T) ────────────────────────────
@@ -442,6 +444,18 @@ function MarriageTab({ T, ui }) {
     </div></div>;
 }
 
+// Text that shrinks until it fully fits its box, so nothing on a slide is ever cut off.
+function FitText({ text, max, min = 14, maxH = "60vh", style }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const el = ref.current; if (!el) return;
+    let sz = max; el.style.fontSize = `${sz}px`;
+    while (el.scrollHeight > el.clientHeight + 1 && sz > min) { sz -= 2; el.style.fontSize = `${sz}px`; }
+  }, [text, max, min, maxH]);
+  return <div ref={ref} style={{ ...style, maxHeight: maxH, overflow: "hidden" }}>{text}</div>;
+}
+const fitBase = () => (typeof window === "undefined" ? 1200 : Math.min(window.innerWidth, window.innerHeight * 1.78));
+
 // Bible text for the readings (KJV, loaded from a public Bible API; falls back to just the reference).
 const BIBLE = new Map();
 const bibleLink = r => `https://www.biblegateway.com/passage/?search=${encodeURIComponent(r)}&version=KJV`;
@@ -450,7 +464,7 @@ function loadScripture(r) {
     o.p = fetch(`https://bible-api.com/${encodeURIComponent(r)}?translation=kjv`).then(x => x.ok ? x.json() : {}).then(j => {
       const vs = Array.isArray(j.verses) && j.verses.length ? j.verses.map(v => `${v.verse} ${String(v.text).replace(/\s+/g, " ").trim()}`) : (j.text || "").trim().split(/\n+/).filter(Boolean);
       o.text = vs.join(" "); o.pages = [];
-      let cur = ""; vs.forEach(v => { if (cur && (cur + " " + v).length > 460) { o.pages.push(cur); cur = v; } else cur = cur ? cur + "\n" + v : v; });
+      let cur = ""; vs.forEach(v => { if (cur && (cur + " " + v).length > 340) { o.pages.push(cur); cur = v; } else cur = cur ? cur + "\n" + v : v; });
       if (cur) o.pages.push(cur);
     }).catch(() => { o.text = ""; o.pages = []; });
     BIBLE.set(r, o); }
@@ -461,11 +475,10 @@ function Scripture({ passage, page }) {
   const o = loadScripture(passage);
   useEffect(() => { let live = true; o.p.then(() => { if (live) bump(x => x + 1); }); return () => { live = false; }; }, [o]);
   const t = o.pages[page] ?? (o.text === null ? null : ""), n = (t || "").length, np = o.pages.length;
-  const fz = n > 380 ? "clamp(22px,2.9vw,46px)" : n > 220 ? "clamp(26px,3.5vw,56px)" : "clamp(30px,4.4vw,72px)";
   return <>
     <div style={{ fontFamily: "'Playfair Display',Georgia,serif", fontSize: "clamp(24px,3.2vw,50px)", color: "#ffd479", marginBottom: "2.5vh" }}>{passage}{np > 1 ? <span style={{ fontSize: ".5em", color: "#8f94c9" }}>  ·  part {page + 1} of {np}</span> : null}</div>
     {t === null ? <div style={{ fontSize: "clamp(18px,2vw,30px)", color: "#b9bde8" }}>Loading the reading…</div>
-      : t ? <div style={{ fontSize: fz, lineHeight: 1.45, whiteSpace: "pre-wrap", textAlign: "left", maxWidth: 1400, maxHeight: "66vh", overflow: "hidden" }}>{t}</div>
+      : t ? <FitText key={`${passage}${page}`} text={t} max={Math.round(fitBase() * (n > 260 ? 0.04 : 0.052))} maxH="58vh" style={{ lineHeight: 1.45, whiteSpace: "pre-wrap", textAlign: "left", maxWidth: 1400 }} />
       : <div style={{ fontSize: "clamp(20px,2.6vw,40px)", color: "#b9bde8" }}>Open your Bible and read {passage} together.</div>}
     {t && <div style={{ marginTop: "2vh", fontSize: "clamp(13px,1.3vw,20px)", color: "#8f94c9" }}>King James Version · take turns reading the verses</div>}
   </>;
@@ -531,7 +544,7 @@ function Slideshow({ slides, title, onClose, onSeen }) {
         <div style={{ fontFamily: "'Playfair Display',Georgia,serif", fontSize: "clamp(48px,9vw,150px)" }}>Amen</div>
         <div style={{ marginTop: "3vh", fontSize: "clamp(18px,2.4vw,36px)", color: "#b9bde8" }}>{s.text}</div>
       </> : <>
-        <div style={{ fontSize: fz, lineHeight: 1.3, fontStyle: s.type === "declare" ? "italic" : "normal", fontWeight: 500, maxWidth: "1500px" }}>{s.type === "declare" ? `"${s.text}"` : s.text}</div>
+        <FitText key={i} text={s.type === "declare" ? `"${s.text}"` : s.text} max={Math.round(fitBase() * (s.text.length > 150 ? 0.044 : s.text.length > 70 ? 0.06 : s.text.length > 36 ? 0.08 : 0.1))} maxH="62vh" style={{ lineHeight: 1.3, fontStyle: s.type === "declare" ? "italic" : "normal", fontWeight: 500, maxWidth: 1500 }} />
         {s.sub && <div style={{ marginTop: "3.5vh", fontSize: "clamp(16px,2vw,30px)", color: "#b9bde8", maxWidth: "1300px", whiteSpace: "pre-wrap" }}>{s.sub}</div>}
       </>}
     </div>
@@ -551,12 +564,12 @@ function Slideshow({ slides, title, onClose, onSeen }) {
 // ── Prayer plan: the church days woven into our themed days, fully editable and saved ──
 function piecePoints(piece) {
   const d = CHURCH_DAYS.find(x => x.id === piece.id); if (!d || d.missing || piece.only) return [];
-  return d.points.map((p, i) => ({ ...p, key: `${d.id}:${i}`, d })).filter(p => !piece.part || (p.g && piece.part.toLowerCase().includes(p.g.toLowerCase())));
+  return d.points.map((p, i) => ({ ...p, i, key: `${d.id}:${i}`, d })).filter(p => !piece.part || (p.g && piece.part.toLowerCase().includes(p.g.toLowerCase())));
 }
 function seedSession(ss, slot) {
   const pts = [], decl = [];
-  ss.pieces.forEach(pc => { if (pc.own) { pc.own.forEach((t, j) => pts.push({ k: `n:${slot}:${j}`, t, g: "", s: "Our own" })); return; } const d = CHURCH_DAYS.find(x => x.id === pc.id); if (!d || d.missing) return;
-    piecePoints(pc).forEach(p => pts.push({ k: p.key, t: p.t, g: p.g, s: d.title }));
+  ss.pieces.forEach(pc => { if (pc.own) { pc.own.forEach((o, j) => pts.push({ k: `n:${slot}:${j}`, t: o.t, f: o.f, g: "", s: "Our own" })); return; } const d = CHURCH_DAYS.find(x => x.id === pc.id); if (!d || d.missing) return;
+    piecePoints(pc).forEach(p => pts.push({ k: p.key, t: SHORT[d.id]?.[p.i] || p.t, f: p.t, g: p.g, s: d.title }));
     if (pc.only || !pc.part || pc.decl) decl.push(...d.declare); });
   return { title: ss.title, focus: ss.focus, scripture: [...(ss.scripture || [])], pts, decl };
 }
@@ -566,6 +579,7 @@ function upgradePrayer(n) {
   const seed = seedPrayer();
   for (const k of Object.keys(SESSIONS)) for (const w of ["am", "pm"]) { const cur = n[k]?.[w], sd = seed[k]?.[w]; if (!cur || !sd) continue;
     if (JSON.stringify(cur.scripture) === JSON.stringify(OLD_SCRIPT[k][w])) cur.scripture = sd.scripture;
+    cur.pts.forEach(x => { const m = sd.pts.find(y => y.k === x.k); if (m && m.f && x.t === m.f) x.t = m.t; });
     sd.pts.forEach((p, idx) => { if (p.k.startsWith("n:") && !cur.pts.some(x => x.k === p.k)) cur.pts.splice(Math.min(idx, cur.pts.length), 0, p); }); }
   n.nv = SCRIPT_V;
 }
@@ -906,6 +920,271 @@ function ReviewTab({ T, ui, names, activeUser }) {
 }
 
 // ── ROOT ────────────────────────────────────────────────────────────────────
+// ── YEAR REVIEW (guided questions, saved per person, goals with action steps, PDF reports) ──
+const yrKey = q => q.id2 || q.id;
+const isGoals = q => q.t === "goals" || q.t === "usgoals";
+const yrFilled = (q, v) => v != null && (isGoals(q) ? Array.isArray(v) && v.some(g => String(g.g || "").trim()) : q.t === "text" ? String(v).trim() !== "" : Object.values(v).some(x => String(x ?? "").trim() !== ""));
+const fillP = (t, p) => String(t || "").replaceAll("{p}", p);
+const SES_STYLE = { s1: ["🪞", "#8b5cf6"], s2: ["💞", "#e84e8a"], s3: ["🔭", "#2f9bd6"], s4: ["🧠", "#e8a838"], s5: ["🌿", "#3dbf8a"], s6: ["🏡", "#ee7a3c"], s7: ["🎯", "#d6457a"] };
+const CHEERS = ["Honest answers grow gardens 🌱", "That took courage 💪", "Writing it down makes it real ✍️", "Look at you growing 🌟", "God sees this, and so does your future self 🙏", "One more step toward the best version of you 🚀", "Clear thinking, nice 🔥"];
+const MILESTONES = { 0.25: "A quarter of the way 🌱", 0.5: "Halfway there 🔥", 0.75: "Almost done, keep going 🚀" };
+
+const YR_CSS = `
+@keyframes yrIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes yrPop{0%{transform:scale(.5);opacity:0}70%{transform:scale(1.07)}100%{transform:scale(1);opacity:1}}
+@keyframes yrDot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-5px)}}
+@keyframes yrFall{0%{transform:translateY(-12vh) rotate(0);opacity:1}100%{transform:translateY(108vh) rotate(760deg);opacity:.9}}
+@keyframes yrShine{0%{background-position:0 0}100%{background-position:200% 0}}
+@keyframes yrFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+.yr-in{animation:yrIn .45s ease both}.yr-pop{animation:yrPop .55s cubic-bezier(.2,.9,.3,1.2) both}
+.yr-card{transition:transform .2s,box-shadow .2s}.yr-card:hover{transform:translateY(-2px)}
+.yr-btn{transition:transform .12s,filter .15s}.yr-btn:hover{filter:brightness(1.08)}.yr-btn:active{transform:scale(.96)}
+.yr-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin:0 2px;animation:yrDot 1s infinite}
+.yr-bar{background-image:linear-gradient(90deg,rgba(255,255,255,.0),rgba(255,255,255,.35),rgba(255,255,255,0));background-size:200% 100%;animation:yrShine 2.2s linear infinite}
+.yr-conf{position:fixed;top:0;width:10px;height:14px;z-index:9999;pointer-events:none;animation:yrFall 3.2s ease-in forwards}
+@media (prefers-reduced-motion:reduce){.yr-in,.yr-pop,.yr-dot,.yr-bar,.yr-conf{animation:none!important}.yr-card,.yr-btn{transition:none!important}}`;
+
+function Confetti() {
+  const cols = ["#E8A838", "#E84E8A", "#3DBF8A", "#8b5cf6", "#2f9bd6", "#ee7a3c"];
+  return <>{Array.from({ length: 34 }, (_, i) => <span key={i} className="yr-conf" style={{ left: `${(i * 29) % 100}%`, background: cols[i % 6], animationDelay: `${(i % 9) * 0.12}s`, animationDuration: `${2.6 + (i % 5) * 0.3}s`, borderRadius: i % 3 ? 2 : 7 }} />)}</>;
+}
+
+// Speech to text with the browser's built in recognizer. Hidden when the browser does not offer it.
+function Mic({ onText, T }) {
+  const SR = typeof window !== "undefined" ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
+  const [on, setOn] = useState(false);
+  const rec = useRef(null);
+  useEffect(() => () => { try { rec.current?.stop(); } catch { /* ignore */ } }, []);
+  if (!SR) return null;
+  const toggle = () => {
+    if (on) { try { rec.current?.stop(); } catch { /* ignore */ } return; }
+    const r = new SR(); r.lang = "en-US"; r.continuous = true; r.interimResults = false;
+    r.onresult = e => { let t = ""; for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) t += e.results[i][0].transcript; if (t.trim()) onText(t.trim()); };
+    r.onend = () => setOn(false); r.onerror = () => setOn(false);
+    rec.current = r; try { r.start(); setOn(true); } catch { setOn(false); }
+  };
+  return <button type="button" className="yr-btn" onClick={toggle} aria-label={on ? "Stop dictating" : "Dictate your answer"}
+    style={{ padding: "5px 12px", borderRadius: 99, border: `1px solid ${on ? "#d6457a" : T.border}`, background: on ? "#d6457a" : "transparent", color: on ? "#fff" : T.textSub, cursor: "pointer", fontSize: 12, fontFamily: "'DM Sans',sans-serif" }}>{on ? "⏹ Listening… tap to stop" : "🎤 Speak your answer"}</button>;
+}
+
+// Goals with actionable steps. Tick the steps as you do them.
+function GoalsBuilder({ value, onChange, ui, T, color }) {
+  const goals = Array.isArray(value) ? value : [];
+  const upd = (id, patch) => onChange(goals.map(g => g.id === id ? { ...g, ...patch } : g));
+  const setStep = (g, sid, patch) => upd(g.id, { steps: g.steps.map(x => x.id === sid ? { ...x, ...patch } : x) });
+  const pct = g => g.steps.length ? Math.round((g.steps.filter(x => x.done).length / g.steps.length) * 100) : 0;
+  return <div>
+    {goals.map(g => <div key={g.id} className="yr-in" style={{ border: `1px solid ${T.border}`, borderLeft: `5px solid ${color}`, borderRadius: 14, padding: 12, margin: "10px 0", background: T.inputBg }}>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <select style={{ ...ui.inp, width: "auto", flex: "0 0 auto" }} value={g.area} onChange={e => upd(g.id, { area: e.target.value })} aria-label="Goal area">{GOAL_AREAS_YR.map(a => <option key={a}>{a}</option>)}</select>
+        <div style={{ flex: 1, minWidth: 120 }}><Bar pct={pct(g)} color={color} T={T} h={8} /></div><span style={{ fontSize: 12, color: T.textSub }}>{pct(g)}%</span>
+        <button aria-label="Delete goal" className="yr-btn" onClick={() => onChange(goals.filter(x => x.id !== g.id))} style={{ background: "none", border: "none", color: "#d6457a", cursor: "pointer", fontSize: 16 }}>✕</button></div>
+      <label style={ui.lbl}>The goal</label><Draft style={{ ...ui.inp, fontWeight: 700 }} value={g.g} onCommit={v => upd(g.id, { g: v })} placeholder="e.g. Read 24 books" />
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <div style={{ flex: "2 1 200px" }}><label style={ui.lbl}>Target (the number or result)</label><Draft style={ui.inp} value={g.target} onCommit={v => upd(g.id, { target: v })} placeholder="e.g. 2 books a month" /></div>
+        <div style={{ flex: "1 1 140px" }}><label style={ui.lbl}>Done by</label><input type="date" style={ui.inp} value={g.by || ""} onChange={e => upd(g.id, { by: e.target.value })} /></div></div>
+      <label style={ui.lbl}>Actionable steps (tick them as you finish)</label>
+      {g.steps.map(x => <div key={x.id} style={{ display: "flex", gap: 8, alignItems: "center", margin: "5px 0", flexWrap: "wrap" }}>
+        <input type="checkbox" checked={!!x.done} onChange={e => setStep(g, x.id, { done: e.target.checked })} aria-label="Step done" style={{ width: 20, height: 20 }} />
+        <div style={{ flex: "1 1 180px" }}><Draft style={{ ...ui.inp, textDecoration: x.done ? "line-through" : "none", opacity: x.done ? .6 : 1 }} value={x.t} onCommit={v => setStep(g, x.id, { t: v })} placeholder="A step I could do this week" /></div>
+        <input type="date" style={{ ...ui.inp, width: 150 }} value={x.due || ""} onChange={e => setStep(g, x.id, { due: e.target.value })} aria-label="Step due date" />
+        <button aria-label="Remove step" className="yr-btn" onClick={() => upd(g.id, { steps: g.steps.filter(y => y.id !== x.id) })} style={{ background: "none", border: "none", color: T.textSub, cursor: "pointer" }}>✕</button></div>)}
+      <button className="yr-btn" style={{ ...ui.btn(color, true), padding: "6px 12px", fontSize: 13, marginTop: 4 }} onClick={() => upd(g.id, { steps: [...g.steps, { id: uid(), t: "", due: "", done: false }] })}>+ Add an action step</button>
+    </div>)}
+    <button className="yr-btn" style={{ ...ui.btn(color), marginTop: 6 }} onClick={() => onChange([...goals, { id: uid(), area: GOAL_AREAS_YR[0], g: "", target: "", by: "", steps: [] }])}>+ Add a goal</button>
+  </div>;
+}
+
+// One answer box. Types as you go and saves on a short pause, on leaving the box, and when you move on.
+function QBox({ q, value, onSave, T, ui, partner, color }) {
+  const empty = isGoals(q) ? [] : q.t === "text" ? "" : {};
+  const [v, setV] = useState(value ?? empty);
+  const dirty = JSON.stringify(v) !== JSON.stringify(value ?? empty);
+  const last = useRef({ v, dirty, onSave });
+  useEffect(() => { last.current = { v, dirty, onSave }; });
+  useEffect(() => { if (!dirty) return; const t = setTimeout(() => onSave(v), 900); return () => clearTimeout(t); }, [v, dirty, onSave]);
+  useEffect(() => () => { const l = last.current; if (l.dirty) l.onSave(l.v); }, []);
+  const area = { ...ui.inp, fontSize: 16, lineHeight: 1.5, resize: "vertical" };
+  const set = (k, x) => setV(o => ({ ...o, [k]: x }));
+  const add = (k, t) => setV(o => ({ ...o, [k]: (o[k] ? o[k] + " " : "") + t }));
+  if (isGoals(q)) return <GoalsBuilder value={v} onChange={setV} ui={ui} T={T} color={color} />;
+  if (q.t === "rate") return <div>{q.areas.map(a => <div key={a} style={{ margin: "10px 0" }}>
+    <div style={{ fontSize: 14, color: T.text, marginBottom: 4 }}>{a}{v[a] ? <b style={{ color }}> · {v[a]}</b> : <span style={{ color: T.textSub }}> · tap a number</span>}</div>
+    <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>{[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => <button key={n} className="yr-btn" onClick={() => set(a, n)} aria-label={`${a} ${n}`}
+      style={{ width: 34, height: 34, borderRadius: 8, border: `1px solid ${T.border}`, background: v[a] === n ? color : "transparent", color: v[a] === n ? "#fff" : T.text, cursor: "pointer", fontFamily: "'DM Sans',sans-serif", transform: v[a] === n ? "scale(1.12)" : "none" }}>{n}</button>)}</div></div>)}</div>;
+  if (q.t === "fields") return <div>{q.fields.map(f => <div key={f.k}>
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 8 }}><label style={ui.lbl}>{fillP(f.l, partner)}</label><Mic T={T} onText={t => add(f.k, t)} /></div>
+    <textarea style={{ ...area, minHeight: 64 }} rows={2} placeholder={fillP(f.ph, partner)} value={v[f.k] || ""} onChange={e => set(f.k, e.target.value)} onBlur={() => dirty && onSave(v)} /></div>)}</div>;
+  return <div><div style={{ textAlign: "right", marginBottom: 6 }}><Mic T={T} onText={t => setV(o => (o ? o + " " : "") + t)} /></div>
+    <textarea style={{ ...area, minHeight: 200 }} rows={9} placeholder="Type your answer here, or tap the microphone and speak…" value={v} onChange={e => setV(e.target.value)} onBlur={() => dirty && onSave(v)} /></div>;
+}
+
+// The coach "types" for a moment, then shows the question.
+function Coach({ q, pn, ui, T, color }) {
+  const [typing, setTyping] = useState(true);
+  useEffect(() => { const t = setTimeout(() => setTyping(false), 420); return () => clearTimeout(t); }, []);
+  return <div style={{ display: "flex", gap: 10, alignItems: "flex-start", margin: "6px 0 14px" }}>
+    <div className="yr-pop" style={{ flex: "0 0 40px", height: 40, borderRadius: "50%", background: color, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 19, animation: "yrFloat 3s ease-in-out infinite" }}>🧭</div>
+    <div className="yr-in" style={{ background: T.inputBg, borderRadius: "4px 18px 18px 18px", padding: "11px 15px", minWidth: 70 }}>
+      {typing ? <span style={{ color: T.textSub }}><i className="yr-dot" /><i className="yr-dot" style={{ animationDelay: ".15s" }} /><i className="yr-dot" style={{ animationDelay: ".3s" }} /></span>
+        : <div className="yr-in"><div style={{ color: T.text, fontSize: 17, lineHeight: 1.45, fontWeight: 600 }}>{fillP(q.q, pn)}</div>
+          {q.why && <div style={{ ...ui.sub, marginTop: 6, fontSize: 12 }}>Why we ask: {fillP(q.why, pn)}</div>}</div>}</div></div>;
+}
+
+// The printable report. "Print / Save as PDF" opens the phone or laptop print dialog; choose "Save as PDF".
+function ReportView({ title, onClose, children }) {
+  return createPortal(<div className="us-report" style={{ position: "fixed", inset: 0, zIndex: 10000, overflowY: "auto", background: "#fff", color: "#1a1a1a", fontFamily: "'DM Sans',Georgia,serif", fontSize: 18, letterSpacing: ".02em", lineHeight: 1.65 }}>
+    <style>{`@media print { html, body { height: auto !important; overflow: visible !important; } #root { display: none !important; } .us-report { position: static !important; overflow: visible !important; height: auto !important; } .us-noprint { display: none !important; } .us-q { break-inside: avoid; } .us-sec { break-before: page; } .us-sec:first-of-type { break-before: auto; } body { background: #fff !important; } }`}</style>
+    <div className="us-noprint" style={{ position: "sticky", top: 0, background: "#f4f1fa", borderBottom: "1px solid #ddd", padding: "10px 16px", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+      <button onClick={() => window.print()} style={{ padding: "10px 16px", borderRadius: 10, border: "none", background: "#6b3fd6", color: "#fff", fontSize: 16, cursor: "pointer" }}>🖨 Print / Save as PDF</button>
+      <button onClick={onClose} style={{ padding: "10px 16px", borderRadius: 10, border: "1px solid #6b3fd6", background: "#fff", color: "#6b3fd6", fontSize: 16, cursor: "pointer" }}>✕ Close</button>
+      <span style={{ fontSize: 13, color: "#555" }}>In the print window choose "Save as PDF" as the printer.</span></div>
+    <div style={{ maxWidth: 820, margin: "0 auto", padding: "28px 22px 80px" }}>
+      <h1 style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 34, lineHeight: 1.2, margin: "0 0 4px" }}>{title}</h1>
+      {children}</div></div>, document.body);
+}
+
+const FOCUS_ITEMS = [["flaw1", "My one flaw for 2027", "the flaw affecting my life in general"], ["sin1", "My one sin for 2027", "the sin affecting my walk with God"], ["rel1", "My one thing to work on in our relationship", "the habit I will change for us"]];
+
+function YearReview({ T, ui, names, activeUser }) {
+  const me = activeUser || "A", pa = me === "A" ? "B" : "A", mine_n = names[me] || "Me", pn = names[pa] || "my partner";
+  const blank = { a: {}, shared: {} };
+  const [mine, setMine, st] = useKV(`us_yr_${me}`, blank);
+  const [theirs, , st2] = useKV(`us_yr_${pa}`, blank);
+  const [us, setUs, st3] = useKV("us_yr_us", { goals: [] });
+  const [view, setView] = useState({ m: "home" });   // home | run {sid, qi} | report {kind}
+  const [cheer, setCheer] = useState("");
+  const [party, setParty] = useState(false);
+  const save = useCallback((key, val) => setMine(p => ({ ...p, a: { ...(p?.a || {}), [key]: val } })), [setMine]);
+  const setShared = (sid, on) => setMine(p => ({ ...p, shared: { ...(p?.shared || {}), [sid]: on } }));
+  const valOf = (data, q) => q.t === "usgoals" ? us?.goals : data?.a?.[yrKey(q)];
+  const got = (data, ses) => ses.qs.filter(q => yrFilled(q, valOf(data, q))).length;
+  const myTotal = YR_SESSIONS.reduce((n, x) => n + got(mine, x), 0);
+  const allState = [st, st2, st3];
+  const bannerState = allState.includes("offline") ? "offline" : allState.every(x => x === "ready") ? "ready" : "loading";
+  const dA = me === "A" ? mine : theirs, dB = me === "B" ? mine : theirs;
+  const sharedBy = (u, sid) => (u === me ? mine : theirs)?.shared?.[sid];
+  const goToQ = (sid, qi) => { setView({ m: "run", sid, qi }); window.scrollTo?.(0, 0); };
+  const nextQ = (se, qi, dir) => { const ni = qi + dir; if (dir > 0) setCheer(CHEERS[(qi * 3 + se.n) % CHEERS.length]); const ms = MILESTONES[Math.round(((ni + 0) / se.qs.length) * 100) / 100]; if (ms && dir > 0) setCheer(ms); if (dir > 0 && ni >= se.qs.length) setParty(true); setView({ m: "run", sid: se.id, qi: ni }); };
+
+  // ---------- report pieces ----------
+  const goalsView = goals => (goals || []).filter(g => String(g.g || "").trim()).map(g => <div key={g.id} className="us-q" style={{ margin: "12px 0", paddingLeft: 10, borderLeft: "4px solid #6b3fd6" }}>
+    <div style={{ fontWeight: 700 }}>{g.g} <span style={{ fontWeight: 400, color: "#666", fontSize: 14 }}>· {g.area}{g.target ? ` · target: ${g.target}` : ""}{g.by ? ` · by ${g.by}` : ""}</span></div>
+    {g.steps.filter(x => String(x.t || "").trim()).map(x => <div key={x.id} style={{ fontSize: 16, margin: "2px 0 2px 6px" }}>{x.done ? "☑" : "☐"} {x.t}{x.due ? <span style={{ color: "#666" }}> (by {x.due})</span> : null}</div>)}</div>);
+  const ansView = (q, v) => {
+    if (!yrFilled(q, v)) return <div style={{ color: "#888", fontStyle: "italic" }}>Not answered</div>;
+    if (q.t === "rate") return <div>{q.areas.map(a => <div key={a} style={{ display: "flex", alignItems: "center", gap: 10, margin: "2px 0" }}><span style={{ flex: "0 0 240px", fontSize: 15 }}>{a}</span>
+      <div style={{ flex: 1, height: 10, background: "#eee", borderRadius: 9 }}><div style={{ width: `${(v[a] || 0) * 10}%`, height: "100%", background: "#6b3fd6", borderRadius: 9 }} /></div><b style={{ width: 28 }}>{v[a] || "–"}</b></div>)}</div>;
+    if (q.t === "fields") return <div>{q.fields.filter(f => String(v[f.k] || "").trim()).map(f => <div key={f.k} style={{ margin: "4px 0" }}><div style={{ fontSize: 13, color: "#666", fontWeight: 700 }}>{fillP(f.l, pn)}</div><div style={{ whiteSpace: "pre-wrap" }}>{v[f.k]}</div></div>)}</div>;
+    return <div style={{ whiteSpace: "pre-wrap" }}>{v}</div>;
+  };
+  const focusBox = (label, data, color, showRel) => <div style={{ flex: "1 1 300px", border: `2px solid ${color}`, borderRadius: 12, padding: "10px 14px" }}>
+    <div style={{ fontWeight: 700, color }}>{label}</div>
+    {FOCUS_ITEMS.filter(([k]) => k !== "rel1" || showRel).map(([k, h]) => { const v = data?.a?.[k] || {}; return <div key={k} style={{ margin: "8px 0" }}><div style={{ fontSize: 13, color: "#666", fontWeight: 700, textTransform: "uppercase" }}>{h}</div>
+      <div style={{ fontWeight: 700 }}>{v.name || <i style={{ color: "#888", fontWeight: 400 }}>Not written yet</i>}</div>
+      {v.ifthen && <div style={{ fontSize: 15 }}>{v.ifthen}</div>}{(v.who || v.ask) && <div style={{ fontSize: 14, color: "#555" }}>{v.who ? `Accountable to: ${v.who}` : `Asking for: ${v.ask}`}</div>}</div>; })}</div>;
+  const H2 = { fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 26, borderBottom: "2px solid #6b3fd6", paddingBottom: 4, marginTop: 28 };
+  const when = new Date().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+  const myReport = () => <ReportView title={`2026 Review and 2027 Plan: ${mine_n}`} onClose={() => setView({ m: "home" })}>
+    <div style={{ color: "#666", marginBottom: 14 }}>Prepared {when} · {myTotal} of {YR_TOTAL} questions answered</div>
+    <div style={{ display: "flex", gap: 12, flexWrap: "wrap", margin: "14px 0" }}>{focusBox(`${mine_n}'s three focus points for 2027`, mine, COLOR[me], true)}</div>
+    <div className="us-sec"><h2 style={H2}>My 2027 goals and action steps</h2>{goalsView(mine?.a?.goals).length ? goalsView(mine?.a?.goals) : <div style={{ color: "#888", fontStyle: "italic" }}>No goals added yet.</div>}
+      <h2 style={H2}>Our shared goals and action steps</h2>{goalsView(us?.goals).length ? goalsView(us?.goals) : <div style={{ color: "#888", fontStyle: "italic" }}>No shared goals added yet.</div>}</div>
+    {YR_SESSIONS.map(se => <div key={se.id} className="us-sec"><h2 style={H2}>Session {se.n}: {se.title}</h2>
+      {se.qs.filter(q => !isGoals(q)).map((q, i) => <div key={q.id} className="us-q" style={{ margin: "14px 0" }}><div style={{ fontWeight: 700 }}>{i + 1}. {fillP(q.q, pn)}</div>{ansView(q, mine?.a?.[yrKey(q)])}</div>)}</div>)}
+  </ReportView>;
+  const together = () => <ReportView title={`${names.A || "A"} and ${names.B || "B"}: Our 2026 Review and 2027 Plan`} onClose={() => setView({ m: "home" })}>
+    <div style={{ color: "#666", marginBottom: 14 }}>Prepared {when}. Only the sessions each of us chose to share are included.</div>
+    <h2 style={{ ...H2, marginTop: 8 }}>The one flaw, one sin and one relationship habit we are working on in 2027</h2>
+    <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+      {["A", "B"].map(u => sharedBy(u, "s1") ? <div key={u} style={{ display: "contents" }}>{focusBox(names[u] || u, u === "A" ? dA : dB, COLOR[u], !!sharedBy(u, "s2"))}</div>
+        : <div key={u} style={{ flex: "1 1 300px", border: "2px dashed #bbb", borderRadius: 12, padding: "10px 14px", color: "#777" }}>{names[u] || u} has not shared Session 1 yet.</div>)}</div>
+    <div className="us-sec"><h2 style={H2}>Our shared goals and action steps</h2>{goalsView(us?.goals).length ? goalsView(us?.goals) : <div style={{ color: "#888", fontStyle: "italic" }}>No shared goals added yet.</div>}
+      {["A", "B"].map(u => sharedBy(u, "s7") && goalsView((u === "A" ? dA : dB)?.a?.goals).length > 0 && <div key={u}><h2 style={H2}>{names[u] || u}'s personal goals and action steps</h2>{goalsView((u === "A" ? dA : dB)?.a?.goals)}</div>)}</div>
+    {YR_SESSIONS.map(se => { const shA = sharedBy("A", se.id), shB = sharedBy("B", se.id);
+      return <div key={se.id} className="us-sec"><h2 style={H2}>Session {se.n}: {se.title}</h2>
+        {!shA && !shB && <div style={{ color: "#777", fontStyle: "italic" }}>Neither of us has shared this session yet.</div>}
+        {(shA || shB) && <><div style={{ background: "#f4f1fa", borderRadius: 10, padding: "8px 12px", margin: "10px 0", fontSize: 15 }}><b>How to talk about it:</b> take turns reading your answers aloud. Begin with what you appreciated. Say back what you heard before you reply. Take one topic at a time, and end with one request each.</div>
+          {se.qs.filter(q => !isGoals(q)).map((q, i) => <div key={q.id} className="us-q" style={{ margin: "16px 0" }}><div style={{ fontWeight: 700 }}>{i + 1}. {fillP(q.q, "your partner")}</div>
+            <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 4 }}>{[["A", shA, dA], ["B", shB, dB]].map(([u, sh, d]) => <div key={u} style={{ flex: "1 1 300px", borderLeft: `4px solid ${COLOR[u]}`, paddingLeft: 10 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: COLOR[u] }}>{names[u] || u}</div>{sh ? ansView(q, d?.a?.[yrKey(q)]) : <div style={{ color: "#888", fontStyle: "italic" }}>Not shared</div>}</div>)}</div></div>)}</>}
+      </div>; })}
+  </ReportView>;
+
+  const styleTag = <style>{YR_CSS}</style>;
+  // ---------- session runner ----------
+  if (view.m === "run") {
+    const se = YR_SESSIONS.find(x => x.id === view.sid), qi = view.qi, q = se.qs[qi], [icon, color] = SES_STYLE[se.id];
+    const exit = () => { setParty(false); setView({ m: "home" }); };
+    if (qi >= se.qs.length) return <div>{styleTag}{party && <Confetti />}
+      <div style={ui.card} className="yr-pop"><div style={{ fontSize: 48, textAlign: "center", animation: "yrFloat 2s ease-in-out infinite" }}>{icon}</div>
+        <div style={{ ...ui.h, textAlign: "center" }}>Session {se.n} complete 🎉</div>
+        <div style={{ ...ui.sub, textAlign: "center" }}>You answered {got(mine, se)} of {se.qs.length} questions in {se.title}. You can go back and finish any you skipped.</div>
+        <label style={{ display: "flex", gap: 10, alignItems: "flex-start", margin: "16px 0", cursor: "pointer", color: T.text, fontSize: 14 }}>
+          <input type="checkbox" checked={!!mine?.shared?.[se.id]} onChange={e => setShared(se.id, e.target.checked)} style={{ width: 20, height: 20, marginTop: 2 }} />
+          <span>Share this session with {pn}. Shared sessions appear in our report together. Leave it unticked to keep it just yours.</span></label>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+          <button className="yr-btn" style={ui.btn(color, true)} onClick={() => goToQ(se.id, se.qs.length - 1)}>← Back to the questions</button>
+          <button className="yr-btn" style={ui.btn("#7c5cbf")} onClick={() => setView({ m: "report", kind: "mine" })}>See my report</button>
+          {YR_SESSIONS[se.n] && <button className="yr-btn" style={ui.btn(SES_STYLE[YR_SESSIONS[se.n].id][1])} onClick={() => { setParty(false); goToQ(YR_SESSIONS[se.n].id, 0); }}>Next: {YR_SESSIONS[se.n].title} →</button>}
+          <button className="yr-btn" style={ui.btn(color, true)} onClick={exit}>Done for now</button></div></div></div>;
+    return <div>{styleTag}
+      <Banner state={bannerState} T={T} />
+      <div style={ui.card}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+          <button className="yr-btn" style={ui.btn(T.textSub, true)} onClick={exit}>← All sessions</button>
+          <span style={{ fontSize: 12, color: T.textSub }}>{icon} Session {se.n} · Question {qi + 1} of {se.qs.length}</span></div>
+        <div style={{ margin: "10px 0 6px", position: "relative", borderRadius: 99, overflow: "hidden" }}><Bar pct={((qi + 1) / se.qs.length) * 100} T={T} color={color} /><div className="yr-bar" style={{ position: "absolute", inset: 0, pointerEvents: "none" }} /></div>
+        {cheer && <div key={cheer + qi} className="yr-pop" style={{ textAlign: "center", fontSize: 13, color, fontWeight: 700, margin: "4px 0" }}>{cheer}</div>}
+        {qi === 0 && <div className="yr-in" style={{ background: T.inputBg, borderRadius: 12, padding: 12, margin: "8px 0", fontSize: 14, color: T.text, lineHeight: 1.55, borderLeft: `4px solid ${color}` }}><b>{se.title}.</b> {fillP(se.intro, pn)}</div>}
+        <Coach key={q.id} q={q} pn={pn} ui={ui} T={T} color={color} />
+        <div key={q.id + "a"} className="yr-in" style={{ animationDelay: ".35s" }}>
+          <QBox key={q.id} q={q} value={valOf(mine, q)} onSave={v => q.t === "usgoals" ? setUs(p => ({ ...(p || {}), goals: v })) : save(yrKey(q), v)} T={T} ui={ui} partner={pn} color={color} /></div>
+        <div style={{ display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap" }}>
+          <button className="yr-btn" style={ui.btn(color, true)} disabled={qi === 0} onClick={() => nextQ(se, qi, -1)}>← Back</button>
+          <button className="yr-btn" style={ui.btn(color)} onClick={() => nextQ(se, qi, 1)}>{qi === se.qs.length - 1 ? "Finish session 🎉" : "Next question →"}</button></div>
+        <div style={{ ...ui.sub, marginTop: 8 }}>Saves automatically. You can skip a question and come back to it.</div></div></div>;
+  }
+  if (view.m === "report") return view.kind === "mine" ? myReport() : together();
+
+  // ---------- home ----------
+  const sharedCount = YR_SESSIONS.filter(x => mine?.shared?.[x.id] || theirs?.shared?.[x.id]).length;
+  const nextOpen = YR_SESSIONS.find(se => got(mine, se) < se.qs.length) || YR_SESSIONS[0];
+  const goalStats = goals => { const g = (goals || []).filter(x => String(x.g || "").trim()), steps = g.flatMap(x => x.steps), done = steps.filter(x => x.done).length; return { n: g.length, steps: steps.length, done }; };
+  const gm = goalStats(mine?.a?.goals), gu = goalStats(us?.goals);
+  return <div>{styleTag}
+    <Banner state={bannerState} T={T} />
+    <div style={ui.card} className="yr-in"><div style={ui.h}>2026 Review and 2027 Plan 🧭</div>
+      <div style={ui.sub}>{YR_TOTAL} guided questions in {YR_SESSIONS.length} sessions, answered one at a time and saved as you type. You can type or speak your answers. Each of you answers on your own phone, then you share and talk. Today is Session 1, the self-examination. Every area of life gets a target and actionable steps, and the plan ends as goals you can tick off all year.</div>
+      <div style={{ margin: "12px 0 4px", fontSize: 12, color: T.textSub }}>{mine_n}: {myTotal} of {YR_TOTAL} answered</div>
+      <div style={{ position: "relative", borderRadius: 99, overflow: "hidden" }}><Bar pct={(myTotal / YR_TOTAL) * 100} color={COLOR[me]} T={T} /><div className="yr-bar" style={{ position: "absolute", inset: 0, pointerEvents: "none" }} /></div>
+      <div style={{ marginTop: 12 }}><button className="yr-btn" style={ui.btn(SES_STYLE[nextOpen.id][1])} onClick={() => { const qi = nextOpen.qs.findIndex(q => !yrFilled(q, valOf(mine, q))); goToQ(nextOpen.id, qi < 0 ? 0 : qi); }}>▶ {myTotal === 0 ? "Begin Session 1" : `Continue: ${nextOpen.title}`}</button></div>
+      <div style={{ ...ui.sub, marginTop: 8, fontSize: 12 }}>Privacy: only sessions you choose to share show up in the report you make together. This is a courtesy lock inside the app, not encryption, so keep the app's login private.</div></div>
+    {YR_SESSIONS.map((se, idx) => { const n = got(mine, se), pn_n = got(theirs, se), [icon, color] = SES_STYLE[se.id], start = () => { const qi = se.qs.findIndex(q => !yrFilled(q, valOf(mine, q))); goToQ(se.id, qi < 0 ? 0 : qi); };
+      return <div key={se.id} className="yr-card yr-in" style={{ ...ui.card, borderLeft: `6px solid ${color}`, animationDelay: `${idx * 0.06}s` }}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: 12, flex: "1 1 240px" }}><div style={{ fontSize: 30 }}>{icon}</div>
+            <div><div style={{ ...ui.h, marginBottom: 2 }}>Session {se.n}: {se.title}{se.today && <span style={{ fontSize: 12, marginLeft: 8, color: "#3DBF8A" }}>Start here today</span>}</div>
+              <div style={ui.sub}>{se.sub} · {se.qs.length} questions · about {se.mins} minutes</div></div></div>
+          <button className="yr-btn" style={ui.btn(color)} onClick={start}>{n === 0 ? "Start" : n === se.qs.length ? "Review answers" : "Continue"}</button></div>
+        <div style={{ margin: "10px 0 4px", fontSize: 12, color: T.textSub }}>{mine_n} {n}/{se.qs.length} · {pn} {pn_n}/{se.qs.length} · {mine?.shared?.[se.id] ? "you shared this" : "not shared by you"}{theirs?.shared?.[se.id] ? ` · ${pn} shared` : ""}</div>
+        <Bar pct={(n / se.qs.length) * 100} color={color} T={T} h={8} />
+      </div>; })}
+    <div style={ui.card}><div style={ui.h}>🎯 My goals and action steps</div>
+      <div style={ui.sub}>{gm.n ? `${gm.n} goals · ${gm.done} of ${gm.steps} steps done. Tick steps here all year.` : "Add your goals here, or in Session 7. Each goal gets a target, a date and actionable steps you tick off."}</div>
+      <GoalsBuilder value={mine?.a?.goals} onChange={v => save("goals", v)} ui={ui} T={T} color={COLOR[me]} /></div>
+    <div style={ui.card}><div style={ui.h}>💞 Our shared goals and action steps</div>
+      <div style={ui.sub}>{gu.n ? `${gu.n} goals · ${gu.done} of ${gu.steps} steps done.` : "Goals for the two of you. One person types while you talk it through."} {pn} sees the same list.</div>
+      <GoalsBuilder value={us?.goals} onChange={v => setUs(p => ({ ...(p || {}), goals: v }))} ui={ui} T={T} color="#3DBF8A" /></div>
+    <div style={ui.card}><div style={ui.h}>📄 Reports (PDF)</div>
+      <div style={ui.sub}>Open a report, then press Print / Save as PDF and choose "Save as PDF". The report uses large, easy to read type and includes your goals with their steps.</div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
+        <button className="yr-btn" style={ui.btn("#7c5cbf")} onClick={() => setView({ m: "report", kind: "mine" })}>📄 My report, just me</button>
+        <button className="yr-btn" style={ui.btn("#3DBF8A")} disabled={!sharedCount} onClick={() => setView({ m: "report", kind: "together" })}>📘 Our report together</button></div>
+      {!sharedCount && <div style={{ ...ui.sub, marginTop: 8 }}>The report together unlocks when at least one session has been shared.</div>}</div>
+  </div>;
+}
+
 export default function BecomingUsApp({ names, T, activeUser, onBack }) {
   const ui = useUI(T);
   const [tab, setTab] = useState(() => { try { return localStorage.getItem("together_us_tab") || "week"; } catch { return "week"; } });
@@ -923,6 +1202,7 @@ export default function BecomingUsApp({ names, T, activeUser, onBack }) {
         {TABS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
     <div style={{ maxWidth: 980, margin: "0 auto", padding: "16px 14px 60px" }}>
       {tab === "week" && <WeekTab {...common} />}
+      {tab === "yearreview" && <YearReview {...common} />}
       {tab === "goals" && <GoalsTab {...common} />}
       {tab === "you" && <YouTab {...common} />}
       {tab === "marriage" && <MarriageTab {...common} />}
