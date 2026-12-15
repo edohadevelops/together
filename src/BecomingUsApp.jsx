@@ -5,7 +5,7 @@
 // that all start with `us_` so nothing else is touched.
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { CATEGORIES, DAYS, WEEK_GOAL, OPTION_BANK } from "./becomingUsSchedule.js";
-import { CHURCH_DAYS, SESSIONS } from "./churchPrayers.js";
+import { CHURCH_DAYS, SESSIONS, SCRIPT_V, OLD_SCRIPT } from "./churchPrayers.js";
 
 const SB_URL = "https://sonbphyeomzzcdyuiotl.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNvbmJwaHllb216emNkeXVpb3RsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMyMzkxMjksImV4cCI6MjA4ODgxNTEyOX0.CtcZAFtqCQUOrzPBfhSfN5BZ1EQDJFVxa-FsjMX5IRg";
@@ -446,23 +446,28 @@ function MarriageTab({ T, ui }) {
 const BIBLE = new Map();
 const bibleLink = r => `https://www.biblegateway.com/passage/?search=${encodeURIComponent(r)}&version=KJV`;
 function loadScripture(r) {
-  if (!BIBLE.has(r)) { const o = { text: null, p: null };
-    o.p = fetch(`https://bible-api.com/${encodeURIComponent(r)}?translation=kjv`).then(x => x.ok ? x.json() : {}).then(j => { o.text = (j.text || "").trim(); }).catch(() => { o.text = ""; });
+  if (!BIBLE.has(r)) { const o = { text: null, pages: [], p: null };
+    o.p = fetch(`https://bible-api.com/${encodeURIComponent(r)}?translation=kjv`).then(x => x.ok ? x.json() : {}).then(j => {
+      const vs = Array.isArray(j.verses) && j.verses.length ? j.verses.map(v => `${v.verse} ${String(v.text).replace(/\s+/g, " ").trim()}`) : (j.text || "").trim().split(/\n+/).filter(Boolean);
+      o.text = vs.join(" "); o.pages = [];
+      let cur = ""; vs.forEach(v => { if (cur && (cur + " " + v).length > 460) { o.pages.push(cur); cur = v; } else cur = cur ? cur + "\n" + v : v; });
+      if (cur) o.pages.push(cur);
+    }).catch(() => { o.text = ""; o.pages = []; });
     BIBLE.set(r, o); }
   return BIBLE.get(r);
 }
-function Scripture({ passage }) {
+function Scripture({ passage, page }) {
   const [, bump] = useState(0);
   const o = loadScripture(passage);
   useEffect(() => { let live = true; o.p.then(() => { if (live) bump(x => x + 1); }); return () => { live = false; }; }, [o]);
-  const t = o.text, n = (t || "").length;
-  const fz = n > 700 ? "clamp(18px,2.1vw,32px)" : n > 420 ? "clamp(20px,2.6vw,40px)" : n > 220 ? "clamp(24px,3.3vw,52px)" : "clamp(28px,4.4vw,72px)";
+  const t = o.pages[page] ?? (o.text === null ? null : ""), n = (t || "").length, np = o.pages.length;
+  const fz = n > 380 ? "clamp(22px,2.9vw,46px)" : n > 220 ? "clamp(26px,3.5vw,56px)" : "clamp(30px,4.4vw,72px)";
   return <>
-    <div style={{ fontFamily: "'Playfair Display',Georgia,serif", fontSize: "clamp(26px,3.6vw,56px)", color: "#ffd479", marginBottom: "3vh" }}>{passage}</div>
+    <div style={{ fontFamily: "'Playfair Display',Georgia,serif", fontSize: "clamp(24px,3.2vw,50px)", color: "#ffd479", marginBottom: "2.5vh" }}>{passage}{np > 1 ? <span style={{ fontSize: ".5em", color: "#8f94c9" }}>  ·  part {page + 1} of {np}</span> : null}</div>
     {t === null ? <div style={{ fontSize: "clamp(18px,2vw,30px)", color: "#b9bde8" }}>Loading the reading…</div>
-      : t ? <div style={{ fontSize: fz, lineHeight: 1.45, whiteSpace: "pre-wrap", maxWidth: 1500, maxHeight: "62vh", overflow: "hidden" }}>{t}</div>
+      : t ? <div style={{ fontSize: fz, lineHeight: 1.45, whiteSpace: "pre-wrap", textAlign: "left", maxWidth: 1400, maxHeight: "66vh", overflow: "hidden" }}>{t}</div>
       : <div style={{ fontSize: "clamp(20px,2.6vw,40px)", color: "#b9bde8" }}>Open your Bible and read {passage} together.</div>}
-    {t && <div style={{ marginTop: "2.5vh", fontSize: "clamp(13px,1.3vw,20px)", color: "#8f94c9" }}>King James Version</div>}
+    {t && <div style={{ marginTop: "2vh", fontSize: "clamp(13px,1.3vw,20px)", color: "#8f94c9" }}>King James Version · take turns reading the verses</div>}
   </>;
 }
 
@@ -470,15 +475,19 @@ function Scripture({ passage }) {
 // Full-screen, big text, one prayer point per slide. Keys: arrows / space / Enter = next,
 // Backspace = back, P = auto-play on/off, F = full screen, Esc = close. Tap right/left side on a touch screen.
 function Slideshow({ slides, title, onClose, onSeen }) {
-  const [i, setI] = useState(0);
+  const [pos, setPos] = useState({ i: 0, pg: 0 }); // slide index + page inside a long Bible reading
+  const i = pos.i;
   const [auto, setAuto] = useState(0);        // seconds per slide, 0 = manual
   const [bar, setBar] = useState(true);       // controls visible
   const hideT = useRef(null);
   const n = slides.length;
-  const go = useCallback(d => setI(x => {
-    const nx = Math.max(0, Math.min(n - 1, x + d));
-    if (d > 0 && onSeen && slides[x]?.key) onSeen(slides[x].key);
-    return nx;
+  const go = useCallback(d => setPos(p => {
+    const cur = slides[p.i];
+    if (cur?.type === "scripture") { const pages = BIBLE.get(cur.passage)?.pages.length || 1, np = p.pg + d; if (np >= 0 && np < pages) return { i: p.i, pg: np }; }
+    const ni = Math.max(0, Math.min(n - 1, p.i + d)); if (ni === p.i) return p;
+    if (d > 0 && onSeen && cur?.key) onSeen(cur.key);
+    const t = slides[ni];
+    return { i: ni, pg: d < 0 && t?.type === "scripture" ? Math.max(0, (BIBLE.get(t.passage)?.pages.length || 1) - 1) : 0 };
   }), [n, slides, onSeen]);
   const wake = () => { setBar(true); clearTimeout(hideT.current); hideT.current = setTimeout(() => setBar(false), 3500); };
   const fs = () => { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); } catch { /* ignore */ } };
@@ -489,8 +498,8 @@ function Slideshow({ slides, title, onClose, onSeen }) {
       else if (e.key === "Escape") onClose();
       else if (e.key === "f" || e.key === "F") fs();
       else if (e.key === "p" || e.key === "P") setAuto(a => a ? 0 : 20);
-      else if (e.key === "Home") setI(0);
-      else if (e.key === "End") setI(n - 1);
+      else if (e.key === "Home") setPos({ i: 0, pg: 0 });
+      else if (e.key === "End") setPos({ i: n - 1, pg: 0 });
       wake();
     };
     window.addEventListener("keydown", k);
@@ -514,7 +523,7 @@ function Slideshow({ slides, title, onClose, onSeen }) {
     <div onClick={() => go(1)} style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: "70%" }} />
     <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", padding: "6vh 8vw", pointerEvents: "none" }}>
       {s.label && <div style={{ fontSize: "clamp(16px,2vw,30px)", letterSpacing: ".14em", textTransform: "uppercase", color: "#c9b6ff", marginBottom: "3.5vh" }}>{s.label}</div>}
-      {s.type === "scripture" ? <Scripture passage={s.passage} /> : s.type === "title" ? <>
+      {s.type === "scripture" ? <Scripture passage={s.passage} page={pos.pg} /> : s.type === "title" ? <>
         <div style={{ fontSize: "clamp(18px,2.4vw,36px)", color: "#ffd479", letterSpacing: ".1em", marginBottom: "3vh" }}>{s.kicker}</div>
         <div style={{ fontFamily: "'Playfair Display',Georgia,serif", fontSize: fz, lineHeight: 1.15, fontWeight: 700 }}>{s.text}</div>
         {s.sub && <div style={{ marginTop: "4vh", fontSize: "clamp(16px,2vw,30px)", color: "#b9bde8" }}>{s.sub}</div>}
@@ -544,18 +553,27 @@ function piecePoints(piece) {
   const d = CHURCH_DAYS.find(x => x.id === piece.id); if (!d || d.missing || piece.only) return [];
   return d.points.map((p, i) => ({ ...p, key: `${d.id}:${i}`, d })).filter(p => !piece.part || (p.g && piece.part.toLowerCase().includes(p.g.toLowerCase())));
 }
-function seedSession(ss) {
+function seedSession(ss, slot) {
   const pts = [], decl = [];
-  ss.pieces.forEach(pc => { const d = CHURCH_DAYS.find(x => x.id === pc.id); if (!d || d.missing) return;
+  ss.pieces.forEach(pc => { if (pc.own) { pc.own.forEach((t, j) => pts.push({ k: `n:${slot}:${j}`, t, g: "", s: "Our own" })); return; } const d = CHURCH_DAYS.find(x => x.id === pc.id); if (!d || d.missing) return;
     piecePoints(pc).forEach(p => pts.push({ k: p.key, t: p.t, g: p.g, s: d.title }));
     if (pc.only || !pc.part || pc.decl) decl.push(...d.declare); });
   return { title: ss.title, focus: ss.focus, scripture: [...(ss.scripture || [])], pts, decl };
 }
-const seedPrayer = () => Object.fromEntries(Object.entries(SESSIONS).map(([k, v]) => [k, { am: v.am ? seedSession(v.am) : null, pm: v.pm ? seedSession(v.pm) : null }]));
+const seedPrayer = () => ({ nv: SCRIPT_V, ...Object.fromEntries(Object.entries(SESSIONS).map(([k, v]) => [k, { am: v.am ? seedSession(v.am, k + "am") : null, pm: v.pm ? seedSession(v.pm, k + "pm") : null }])) });
+// Upgrade a plan saved before the longer readings and extra points: only untouched readings are replaced, and only missing new points are added.
+function upgradePrayer(n) {
+  const seed = seedPrayer();
+  for (const k of Object.keys(SESSIONS)) for (const w of ["am", "pm"]) { const cur = n[k]?.[w], sd = seed[k]?.[w]; if (!cur || !sd) continue;
+    if (JSON.stringify(cur.scripture) === JSON.stringify(OLD_SCRIPT[k][w])) cur.scripture = sd.scripture;
+    sd.pts.forEach((p, idx) => { if (p.k.startsWith("n:") && !cur.pts.some(x => x.k === p.k)) cur.pts.splice(Math.min(idx, cur.pts.length), 0, p); }); }
+  n.nv = SCRIPT_V;
+}
 function usePrayerPlan() {
   const [saved, setSaved, st] = useKV("us_prayer_plan", null);
   const plan = useMemo(() => saved || seedPrayer(), [saved]);
   const edit = useCallback(fn => setSaved(prev => { const n = JSON.parse(JSON.stringify(prev || seedPrayer())); fn(n); return n; }), [setSaved]);
+  useEffect(() => { if (st === "ready" && saved && saved.nv !== SCRIPT_V) edit(upgradePrayer); }, [st, saved, edit]);
   return [plan, edit, st, setSaved];
 }
 // Build the slides for one session: title, Bible readings, prayer points, then declarations.
@@ -600,6 +618,10 @@ function ChurchPrayers({ T, ui }) {
     const [pt] = n[from.d][from.w].pts.splice(from.i, 1); const arr = n[to.d][to.w].pts;
     let ti = to.i == null ? arr.length : to.i; if (from.d === to.d && from.w === to.w && from.i < ti) ti--; arr.splice(Math.max(0, ti), 0, pt); });
   const addPt = (d, w) => { const t = (newPt[`${d}${w}`] || "").trim(); if (!t) return; edit(n => { n[d][w].pts.push({ k: "c:" + uid(), t, g: "", s: "" }); }); setNewPt(x => ({ ...x, [`${d}${w}`]: "" })); };
+  // Both sessions of a day as one slideshow: all the readings first, then all the prayer points, then the declarations.
+  const comboBtn = (d, theme, name) => { const a = plan[d]?.am, b = plan[d]?.pm; if (!a || !b) return null;
+    const ss = { title: `${theme}: morning and night together`, focus: `${a.title}, then ${b.title}.`, scripture: [...new Set([...a.scripture, ...b.scripture])], pts: [...a.pts, ...b.pts], decl: [...new Set([...a.decl, ...b.decl])] };
+    return <button style={{ ...ui.btn("#7c5cbf"), padding: "6px 12px", fontSize: 13, marginTop: 6 }} onClick={() => start(ss, theme, `${name} · whole day`)}>▶ Both sessions together ({ss.scripture.length} readings, {ss.pts.length} points)</button>; };
   const refs = ss => ss.scripture.map(r => <a key={r} href={bibleLink(r)} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} style={{ color: T.accent, marginRight: 8, whiteSpace: "nowrap" }}>{r}</a>);
 
   const sessRow = (d, w, theme, dn) => { const ss = plan[d]?.[w]; if (!ss) return null; const c = ss.pts.filter(p => prayed[p.k]).length;
@@ -650,10 +672,10 @@ function ChurchPrayers({ T, ui }) {
     {custom && <div style={ui.sub}>Edit any title, reading, point or declaration, then click away to save. Drag the ⠿ handle to reorder, or to another session, or use ▲ ▼ and Move to… on a phone.</div>}
     {!custom && SESSIONS[todayKey] && <div style={{ margin: "4px 0", padding: 10, borderRadius: 10, background: T.inputBg }}>
       <div style={{ ...ui.lbl, marginTop: 0 }}>Today · {SESSIONS[todayKey].theme}</div>
-      {sessRow(todayKey, "am", SESSIONS[todayKey].theme, "Today")}{sessRow(todayKey, "pm", SESSIONS[todayKey].theme, "Today")}</div>}
+      {sessRow(todayKey, "am", SESSIONS[todayKey].theme, "Today")}{sessRow(todayKey, "pm", SESSIONS[todayKey].theme, "Today")}{comboBtn(todayKey, SESSIONS[todayKey].theme, "Today")}</div>}
     {DAYS.map(d => { const m = SESSIONS[d.key]; if (!m) return null; return <div key={d.key} style={{ borderTop: `1px solid ${T.border}`, padding: "8px 0 2px" }}>
       <div style={{ fontSize: 13, color: T.text }}><b>{d.name} {d.date.replace("Dec ", "")}</b> <span style={{ color: T.textSub }}>· {m.theme}</span></div>
-      {sessRow(d.key, "am", m.theme, d.name)}{sessRow(d.key, "pm", m.theme, d.name)}</div>; })}
+      {sessRow(d.key, "am", m.theme, d.name)}{sessRow(d.key, "pm", m.theme, d.name)}{comboBtn(d.key, m.theme, d.name)}</div>; })}
     <div style={{ borderTop: `1px solid ${T.border}`, marginTop: 8, paddingTop: 8 }}>
       <button onClick={() => setLib(!lib)} style={{ background: "none", border: "none", cursor: "pointer", color: T.accent, fontFamily: "'DM Sans',sans-serif", fontSize: 13, padding: 0 }}>{lib ? "▲" : "▼"} Full reading library: the original 12 church days with scriptures</button>
       {lib && CHURCH_DAYS.map(d => <div key={d.id} style={{ borderTop: `1px solid ${T.border}`, marginTop: 8 }}>
