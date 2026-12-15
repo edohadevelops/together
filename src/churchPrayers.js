@@ -168,14 +168,14 @@ export const CHURCH_DAYS = [
 // piece: { id, part? (only that group), decl? (include declarations), only? ("declare" = declarations only) }
 export const SESSIONS = {
   mon: { theme: "Thanksgiving + self-examination",
-    am: { title: "Thanksgiving for 2026", focus: "Thank God for what He did, and thank Him ahead for 2027.", pieces: [{ id: "d1" }] },
-    pm: { title: "Grace to see and change", focus: "After today's self-examination: grace for our flaw and our sin pattern, and for the season ahead.", pieces: [{ id: "d8" }] } },
+    am: { title: "Thanksgiving for 2026", focus: "Thank God for what He did, and thank Him ahead for 2027.", pieces: [{ id: "d1" }, { own: ["Thank You for one another: the love, patience and growth between us this year.", "Thank You for every provision in 2026: each delivery, each open door, each meal on our table.", "Thank You for protection, and for the lessons that came through the hard things."] }] },
+    pm: { title: "Grace to see and change", focus: "After today's self-examination: grace for our flaw and our sin pattern, and for the season ahead.", pieces: [{ own: ["Holy Spirit, search us and show us what we cannot see in ourselves (Psalm 139:23-24).", "Forgive us for the sins we know and the ones we have hidden, excused or ignored.", "Show each of us our one main flaw and our one sin pattern, and give us courage to name them to each other.", "Heal and forgive every hurt, harsh word and wrong attitude between us. Make us quick to say sorry and quick to forgive.", "Break the habits that keep repeating, and replace them with the fruit of the Spirit.", "Cleanse our minds, our eyes, our words and our motives, and how we use our time and money.", "Give us honest, humble hearts: no pride, no excuses and no blaming each other.", "Thank You that there is no condemnation in Christ Jesus. As we repent, let us start fresh for 2027."] }, { id: "d8" }] } },
   tue: { theme: "Water",
     am: { title: "Water: healing and cleansing", focus: "Wash and renew us in body, mind and spirit. Health for us and our family.", pieces: [{ id: "d6" }] },
-    pm: { title: "Water: joy flows again", focus: "Rivers of joy. Secret tears turned to laughter and peace.", pieces: [{ id: "d11" }] } },
+    pm: { title: "Water: joy flows again", focus: "Rivers of joy. Secret tears turned to laughter and peace.", pieces: [{ id: "d11" }, { own: ["Restore joy and laughter in our home, our marriage and our friendships."] }] } },
   wed: { theme: "Fire",
     am: { title: "Fire: power and purpose", focus: "Fresh fire of the Spirit. Divine solutions, and faithful stewardship of the power God gives.", pieces: [{ id: "d3" }, { id: "d9" }] },
-    pm: { title: "Fire: protection over our lives", focus: "A wall of fire around us. Long life and our family preserved.", pieces: [{ id: "d10" }] } },
+    pm: { title: "Fire: protection over our lives", focus: "A wall of fire around us. Long life and our family preserved.", pieces: [{ id: "d10" }, { own: ["A hedge of protection over our road trips, our vehicles and everyone we travel with.", "Protection and peace over our families back home and every loved one far from us."] }] } },
   thu: { theme: "Nature",
     am: { title: "Nature: our home and generations", focus: "Rooted like a tree by the water. Our home, our family line, cycles broken.", pieces: [{ id: "d5", part: "Our home and generations" }] },
     pm: { title: "Nature: fruitful and flourishing", focus: "Fruit that remains. Character, fruitfulness and growth in everything we do.", pieces: [{ id: "d7" }] } },
@@ -192,7 +192,20 @@ export const SESSIONS = {
 
 // Bible readings for each session. The text is loaded from a public Bible API when the slideshow opens
 // (King James Version); if it cannot load, the reference is shown so you can read from your own Bible.
+export const SCRIPT_V = 2;
 const SCRIPT = {
+  mon: { am: ["Psalm 100", "Psalm 103:1-14", "Lamentations 3:19-26", "1 Thessalonians 5:12-24", "Luke 17:11-19"], pm: ["Psalm 139:1-24", "Psalm 51:1-17", "Luke 18:9-14", "1 John 1:5-10", "Hebrews 4:12-16"] },
+  tue: { am: ["Exodus 15:22-27", "Psalm 23", "Isaiah 53:3-6", "Ezekiel 36:24-28", "John 7:37-39"], pm: ["Psalm 126", "Genesis 21:1-7", "Isaiah 12:1-6", "Nehemiah 8:9-12", "John 16:20-24"] },
+  wed: { am: ["Exodus 3:1-6", "Zechariah 4:1-7", "Malachi 3:1-4", "Acts 1:6-8", "Acts 2:1-13"], pm: ["Psalm 91", "Isaiah 43:1-7", "Daniel 3:19-28", "Zechariah 2:1-5"] },
+  thu: { am: ["Psalm 1", "Jeremiah 17:5-8", "Psalm 128", "Isaiah 44:1-5", "Joshua 24:14-15"], pm: ["Galatians 5:16-26", "John 15:1-11", "Genesis 49:22-26", "Psalm 92:12-15", "Mark 4:26-32"] },
+  fri: { am: ["Isaiah 40:27-31", "Exodus 19:3-6", "Deuteronomy 32:9-12", "Isaiah 60:1-5", "Habakkuk 2:1-3"], pm: ["Psalm 127", "Deuteronomy 6:4-9", "Ecclesiastes 4:9-12", "Colossians 3:12-17", "Mark 10:13-16"] },
+  sat: { am: ["Job 22:21-30", "Proverbs 18:20-21", "Joshua 1:6-9"], pm: ["Psalm 19:7-14", "Isaiah 55:8-11", "Mark 11:22-24"] },
+  sun: { am: ["Psalm 37:1-7", "Proverbs 3:1-8", "Psalm 90:12-17", "Jeremiah 29:11-14"], pm: [] }
+};
+for (const k of Object.keys(SESSIONS)) for (const w of ["am", "pm"]) if (SESSIONS[k][w]) SESSIONS[k][w].scripture = SCRIPT[k][w];
+
+// The readings that shipped first, so a saved plan that still has them can be upgraded to the longer ones.
+export const OLD_SCRIPT = {
   mon: { am: ["Psalm 100", "1 Thessalonians 5:16-18", "Lamentations 3:22-23"], pm: ["Psalm 139:23-24", "1 John 1:9", "Hebrews 4:16"] },
   tue: { am: ["Isaiah 53:4-5", "Ezekiel 36:25-26", "John 7:37-38", "Psalm 103:2-3"], pm: ["Psalm 126:1-3", "Genesis 21:6", "Isaiah 12:3"] },
   wed: { am: ["Acts 2:1-4", "Zechariah 4:6", "Acts 1:8", "Malachi 3:2-3"], pm: ["Psalm 91:1-4", "Isaiah 46:4", "Zechariah 2:5"] },
@@ -201,4 +214,3 @@ const SCRIPT = {
   sat: { am: ["Job 22:28"], pm: ["Proverbs 18:21"] },
   sun: { am: ["Psalm 37:5", "Proverbs 3:5-6", "Psalm 90:17"], pm: [] }
 };
-for (const k of Object.keys(SESSIONS)) for (const w of ["am", "pm"]) if (SESSIONS[k][w]) SESSIONS[k][w].scripture = SCRIPT[k][w];
